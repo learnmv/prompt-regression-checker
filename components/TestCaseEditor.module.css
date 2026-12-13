@@ -1,0 +1,42 @@
+.editor {
+  margin: 16px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.summary {
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.fields {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.fields p {
+  margin: 0;
+  color: var(--muted);
+}
+
+.fields textarea {
+  width: 100%;
+  padding: 12px;
+  resize: vertical;
+  border: 1px solid #aebcd4;
+  border-radius: 10px;
+  background: #f9fbff;
+  color: var(--text);
+  font: 0.9rem/1.5 ui-monospace, Consolas, monospace;
+}
+
+.fields button {
+  justify-self: start;
+}
+
+.errors {
+  margin: 4px 0 0;
+  padding-inline-start: 1.3em;
+}
