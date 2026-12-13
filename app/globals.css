@@ -97,6 +97,31 @@ body {
   font-weight: 650;
 }
 
+.suite-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.suite-controls label {
+  display: grid;
+  gap: 4px;
+  font-weight: 700;
+}
+
+.suite-controls select {
+  min-height: 44px;
+  min-width: 10rem;
+  padding: 8px 12px;
+  border: 1px solid #aebcd4;
+  border-radius: 9px;
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+}
+
 .editor-help,
 .editor-note {
   margin: 16px 0 12px;

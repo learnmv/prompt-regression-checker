@@ -1,5 +1,7 @@
 {
   "name": "Support ticket summarizer",
+  "promptA": "Summarize the support ticket in at most 2 sentences. Reply ONLY as JSON: {\"summary\": string, \"urgency\": \"low\"|\"med\"|\"high\"}",
+  "promptB": "Summarize the support ticket briefly and mention how urgent it is.",
   "models": ["openai/gpt-4o-mini", "google/gemini-2.5-flash-lite"],
   "judge": "openai/gpt-4.1-mini",
   "cases": [

@@ -48,7 +48,7 @@ Leave `ENABLE_SEMANTIC_JUDGE` unset on reachable deployments unless access and r
 
 ## Suite format
 
-The browser combines user-entered prompts with bundled metadata in `data/suite.json`. Direct API callers still supply the full suite, including both prompts:
+The Support suite lives in `data/suites/support.json`. Both fields start blank; **Load sample prompts** copies the selected suite's examples into the editor. The browser sends the current editor text with the selected suite's metadata. Direct API callers still supply the full suite, including both prompts:
 
 ```jsonc
 {
