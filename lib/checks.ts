@@ -15,37 +15,57 @@ export function countWords(text: string): number {
   return trimmed ? trimmed.split(/\s+/).length : 0;
 }
 
-export function runCheck(output: string, check: string): CheckResult {
+export function parseCheck(check: string):
+  | { name: "valid_json" }
+  | { name: "max_words"; limit: number }
+  | { name: "must_include"; word: string }
+  | { reason: string } {
   const sep = check.indexOf(":");
   const name = (sep === -1 ? check : check.slice(0, sep)).trim();
   const arg = sep === -1 ? "" : check.slice(sep + 1).trim();
 
   switch (name) {
+    case "valid_json":
+      return sep === -1 ? { name } : { reason: "valid_json takes no argument" };
+    case "max_words": {
+      const limit = Number(arg);
+      return /^\d+$/.test(arg) && Number.isSafeInteger(limit)
+        ? { name, limit }
+        : { reason: "max_words needs a nonnegative safe integer" };
+    }
+    case "must_include":
+      return arg ? { name, word: arg } : { reason: "must_include needs a word" };
+    default:
+      return { reason: `unknown check "${name}"` };
+  }
+}
+
+export function runCheck(output: string, check: string): CheckResult {
+  const rule = parseCheck(check);
+  if ("reason" in rule) return fail(check, rule.reason);
+
+  switch (rule.name) {
     case "valid_json": {
-      if (arg) return fail(check, "valid_json takes no argument");
       try {
         JSON.parse(stripCodeFence(output));
         return ok(check, "parsed as JSON");
-      } catch (err) {
-        return fail(check, `not valid JSON: ${(err as Error).message}`);
+      } catch {
+        return fail(check, "not valid JSON");
       }
     }
     case "max_words": {
-      if (!/^\d+$/.test(arg)) return fail(check, `max_words needs a whole number, got "${arg}"`);
-      const limit = Number(arg);
+      const { limit } = rule;
       const words = countWords(output);
       return words <= limit
         ? ok(check, `${words} words <= ${limit}`)
         : fail(check, `${words} words > ${limit}`);
     }
     case "must_include": {
-      if (!arg) return fail(check, "must_include needs a word");
-      return output.toLowerCase().includes(arg.toLowerCase())
-        ? ok(check, `contains "${arg}"`)
-        : fail(check, `missing "${arg}"`);
+      const { word } = rule;
+      return output.toLowerCase().includes(word.toLowerCase())
+        ? ok(check, `contains "${word}"`)
+        : fail(check, `missing "${word}"`);
     }
-    default:
-      return fail(check, `unknown check "${name}"`);
   }
 }
 
