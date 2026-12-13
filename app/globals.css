@@ -1,14 +1,14 @@
 :root {
-  --bg: #0b0d10;
-  --panel: #14181d;
-  --border: #262c34;
-  --text: #e6e9ee;
-  --muted: #8b95a3;
-  --pass: #3fb950;
-  --fail: #f85149;
-  --warn: #d29922;
-  --accent: #4c8dff;
-  color-scheme: dark;
+  --bg: #f4f6fb;
+  --panel: #fff;
+  --border: #d4dbeb;
+  --text: #172239;
+  --muted: #4e5d75;
+  --accent: #254fc1;
+  --pass: #167345;
+  --fail: #a62931;
+  --warn: #805400;
+  color-scheme: light;
 }
 
 * {
@@ -17,41 +17,90 @@
 
 body {
   margin: 0;
-  background: var(--bg);
+  background: radial-gradient(ellipse at top left, #e5edff, transparent 38rem), var(--bg);
   color: var(--text);
-  font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font: 15px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 
-main {
-  max-width: 1100px;
+.demo-shell {
+  max-width: 1160px;
   margin: 0 auto;
-  padding: 40px 24px 80px;
+  padding: clamp(24px, 6vw, 64px) clamp(16px, 4vw, 36px) 72px;
 }
 
-h1 {
+.demo-header {
+  margin-bottom: 26px;
+}
+
+.demo-eyebrow {
   margin: 0 0 8px;
-  font-size: 28px;
+  color: var(--accent);
+  font-size: 0.8rem;
+  font-weight: 750;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.demo-header h1 {
+  margin: 0;
+  font-size: clamp(2rem, 6vw, 3.6rem);
+  letter-spacing: -0.045em;
+  line-height: 1.08;
 }
 
 .lead {
-  margin: 0 0 24px;
+  max-width: 59ch;
+  margin: 12px 0 0;
+  color: var(--muted);
+  font-size: clamp(1rem, 2vw, 1.15rem);
+}
+
+.demo-stack {
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+}
+
+.editor-card {
+  min-width: 0;
+  padding: clamp(16px, 4vw, 28px);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--panel);
+  box-shadow: 0 8px 24px rgb(37 59 110 / 8%);
+}
+
+.editor-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 20px;
+}
+
+.editor-heading h2 {
+  margin: 0;
+  font-size: 1.35rem;
+}
+
+.editor-heading p {
+  margin: 2px 0 0;
   color: var(--muted);
 }
 
-button {
-  padding: 10px 18px;
-  border: 0;
-  border-radius: 6px;
-  background: var(--accent);
-  color: #fff;
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
+.suite-tag {
+  padding: 5px 12px;
+  border-radius: 100px;
+  background: #eaf0ff;
+  color: #234690;
+  font-size: 0.85rem;
+  font-weight: 650;
 }
 
-button:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
+.editor-help,
+.editor-note {
+  margin: 16px 0 12px;
+  color: var(--muted);
 }
 
 .prompt-fields {
@@ -62,21 +111,49 @@ button:disabled {
 
 .prompt-fields label {
   display: grid;
+  min-width: 0;
   gap: 6px;
-  font-weight: 600;
+}
+
+.prompt-label {
+  font-weight: 700;
 }
 
 .prompt-fields textarea {
-  display: block;
   width: 100%;
-  padding: 10px 12px;
+  min-height: 9rem;
+  padding: 12px;
   resize: vertical;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--panel);
+  border: 1px solid #aebcd4;
+  border-radius: 10px;
+  background: #f9fbff;
   color: var(--text);
   font: inherit;
-  font-weight: 400;
+}
+
+.prompt-fields textarea::placeholder {
+  color: #58677f;
+}
+
+.demo-shell :focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.judge-option {
+  margin: 14px 0 18px;
+  color: var(--muted);
+}
+
+.judge-option label {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.judge-option input {
+  margin: 0;
+  accent-color: var(--accent);
+  vertical-align: -0.08em;
 }
 
 .prompt-actions {
@@ -85,128 +162,63 @@ button:disabled {
   gap: 10px;
 }
 
-.secondary-button {
-  background: var(--panel);
-  box-shadow: inset 0 0 0 1px var(--border);
-  color: var(--text);
-}
-
-.summary {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 24px;
-  margin: 24px 0 16px;
-  padding: 14px 18px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--panel);
-}
-
-.summary strong {
-  display: block;
-  font-size: 20px;
-}
-
-.summary span {
-  color: var(--muted);
-  font-size: 13px;
-}
-
-.banner {
-  margin: 16px 0;
-  padding: 12px 16px;
-  border-radius: 8px;
-  border: 1px solid var(--fail);
-  background: rgba(248, 81, 73, 0.1);
-  white-space: pre-wrap;
-}
-
-.banner.warn {
-  border-color: var(--warn);
-  background: rgba(210, 153, 34, 0.1);
-}
-
-table {
-  width: 100%;
-  border-collapse: collapse;
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  overflow: hidden;
-}
-
-th,
-td {
-  padding: 10px 12px;
-  border-bottom: 1px solid var(--border);
-  text-align: left;
-  vertical-align: top;
-}
-
-th {
-  color: var(--muted);
-  font-size: 12px;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-
-tr.regressed td {
-  background: rgba(248, 81, 73, 0.08);
-}
-
-code {
-  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-  font-size: 13px;
-}
-
-.badge {
-  display: inline-block;
-  padding: 1px 8px;
-  border-radius: 999px;
-  font-size: 12px;
+.demo-button {
+  min-height: 44px;
+  padding: 9px 16px;
+  border: 1px solid var(--accent);
+  border-radius: 9px;
+  font: inherit;
   font-weight: 700;
-}
-
-.badge.pass {
-  background: rgba(63, 185, 80, 0.15);
-  color: var(--pass);
-}
-
-.badge.fail {
-  background: rgba(248, 81, 73, 0.15);
-  color: var(--fail);
-}
-
-.badge.error {
-  background: rgba(210, 153, 34, 0.15);
-  color: var(--warn);
-}
-
-.reasons {
-  margin: 6px 0 0;
-  padding-left: 18px;
-  color: var(--muted);
-  font-size: 13px;
-}
-
-details {
-  margin-top: 6px;
-  font-size: 13px;
-}
-
-summary {
-  color: var(--muted);
   cursor: pointer;
 }
 
-pre {
-  max-width: 380px;
-  max-height: 220px;
-  overflow: auto;
-  margin: 6px 0 0;
-  padding: 8px;
-  border-radius: 6px;
-  background: var(--bg);
+.demo-button:disabled {
+  border-color: var(--border);
+  background: #e8ecf5;
+  color: #4e5d75;
+  cursor: not-allowed;
+}
+
+.primary-button {
+  background: var(--accent);
+  color: #fff;
+}
+
+.primary-button:hover:not(:disabled) {
+  background: #1d3fa2;
+}
+
+.secondary-button {
+  background: var(--panel);
+  color: var(--accent);
+}
+
+.secondary-button:hover:not(:disabled) {
+  background: #eaf0ff;
+}
+
+.editor-note {
+  margin: 12px 0 0;
+  font-size: 0.875rem;
+}
+
+.run-error {
+  margin: 16px 0 0;
+  padding: 10px 12px;
+  border: 1px solid #d27c82;
+  border-radius: 8px;
+  background: #fff0f1;
+  color: #931f29;
+  overflow-wrap: anywhere;
   white-space: pre-wrap;
-  word-break: break-word;
+}
+
+.run-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
