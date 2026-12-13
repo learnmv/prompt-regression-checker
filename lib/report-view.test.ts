@@ -3,7 +3,7 @@ import { buildReportView } from "./report-view";
 import type { JudgeResult, PromptResult, RunRow } from "./types";
 
 const pass: PromptResult = { pass: true, output: "A", checks: [], latencyMs: 0 };
-const fail: PromptResult = { ...pass, pass: false };
+const fail = { ...pass, pass: false } satisfies PromptResult;
 const error: PromptResult = { pass: null, checks: [], error: "Model call failed", latencyMs: 0 };
 const judgeError = { status: "error", code: "timeout" } satisfies JudgeResult;
 const judgeRegression = {
@@ -15,6 +15,10 @@ const judgeRegression = {
 
 function row(caseId: string, a: PromptResult, b: PromptResult, judge?: JudgeResult): RunRow {
   return { caseId, model: "test", a, b, regressed: a.pass === true && b.pass === false, judge };
+}
+
+function fails(...checks: string[]): PromptResult {
+  return { ...fail, checks: checks.map((check) => ({ check, pass: false, reason: "" })) };
 }
 
 describe("buildReportView", () => {
@@ -66,5 +70,58 @@ describe("buildReportView", () => {
     const { rowsByFilter, counts } = buildReportView([]);
     expect(rowsByFilter).toEqual({ all: [], regressions: [], errors: [] });
     expect(Object.values(counts)).toEqual([0, 0, 0, 0, 0, 0]);
+  });
+});
+
+describe("rule summary", () => {
+  it("counts case/model pairs and ranks only failed B checks on actual rule regressions", () => {
+    const { counts, ruleSummary } = buildReportView([
+      { ...row("shared-id", pass, fails("valid_json", "max_words:60"), judgeError), regressed: false },
+      { ...row("shared-id", pass, fails("valid_json")), model: "other-model" },
+      { ...row("both-failed", fails("valid_json"), fails("max_words:60")), regressed: true },
+      row("judge-only", pass, pass, judgeRegression),
+      row("unavailable-a", error, fails("max_words:60")),
+      row("unavailable-both", error, error),
+    ]);
+
+    expect(counts).toMatchObject({ ruleRegressions: 2, judgeRegressions: 1, modelErrors: 3, judgeErrors: 1 });
+    expect(ruleSummary).toEqual({
+      evaluatedPairs: 4,
+      unavailablePairs: 2,
+      topFailedCheck: { check: "valid_json", pairs: 2 },
+    });
+  });
+
+  it("counts an exact failed ID only once per pair and breaks ties independently of order", () => {
+    const input = [
+      row("first", pass, fails("valid_json", "valid_json", "must_include:word")),
+      row("second", pass, fails("must_include:Word")),
+    ];
+    for (const rows of [input, [...input].reverse()]) {
+      expect(buildReportView(rows).ruleSummary.topFailedCheck).toEqual({ check: "must_include:Word", pairs: 1 });
+    }
+  });
+
+  it("does not invent a check when a rule regression has no failed-check details", () => {
+    const passingCheck = { check: "valid_json", pass: true, reason: "parsed as JSON" };
+    const { counts, ruleSummary } = buildReportView([
+      row("no-checks", pass, fail),
+      row("no-failed-checks", pass, { ...fail, checks: [passingCheck] }),
+    ]);
+    expect(counts.ruleRegressions).toBe(2);
+    expect(ruleSummary).toEqual({ evaluatedPairs: 2, unavailablePairs: 0, topFailedCheck: undefined });
+  });
+
+  it("distinguishes no regressions on evaluated pairs, all unavailable pairs, and no rows", () => {
+    const scenarios = [
+      { rows: [row("both-failed", fail, fail)], evaluatedPairs: 1, unavailablePairs: 0 },
+      { rows: [row("both-unavailable", error, error)], evaluatedPairs: 0, unavailablePairs: 1 },
+      { rows: [], evaluatedPairs: 0, unavailablePairs: 0 },
+    ];
+    for (const { rows, ...pairCounts } of scenarios) {
+      const { counts, ruleSummary } = buildReportView(rows);
+      expect(counts.ruleRegressions).toBe(0);
+      expect(ruleSummary).toEqual({ ...pairCounts, topFailedCheck: undefined });
+    }
   });
 });
