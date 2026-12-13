@@ -21,3 +21,13 @@ dist/
 # Logs and outputs
 *.log
 results/
+
+# Next.js / Vercel
+.next/
+out/
+.vercel/
+next-env.d.ts
+*.tsbuildinfo
+
+# Keep the env template
+!.env.example
