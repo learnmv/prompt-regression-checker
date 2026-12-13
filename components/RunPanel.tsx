@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import sampleSuite from "@/data/suite.json";
-import type { PromptResult, RunResponse } from "@/lib/types";
+import type { JudgeResult, PromptResult, RunResponse } from "@/lib/types";
 
 type ErrorBody = { error?: string; issues?: { path: string; message: string }[] };
 
@@ -37,7 +37,47 @@ function ResultCell({ result }: { result: PromptResult }) {
   );
 }
 
+const skipReasons = {
+  missing_variant: "A model call did not return an answer",
+  missing_expect: "No expected result",
+  input_limit: "Judge input exceeds the size limit",
+  deadline: "Not enough time to start judging",
+  inconclusive_reference: "Ticket and expected result were insufficient to judge",
+};
+
+const judgeErrors = {
+  timeout: "Judge call timed out",
+  gateway_error: "Judge call failed",
+  invalid_output: "Judge returned an invalid result",
+};
+
+function JudgeCell({ result }: { result?: JudgeResult }) {
+  if (!result || result.status !== "scored") {
+    return (
+      <td>
+        <span className="badge error">{result?.status === "error" ? "ERROR" : "Not evaluated"}</span>
+        {result && (
+          <ul className="reasons">
+            <li>{result.status === "error" ? judgeErrors[result.code] : skipReasons[result.reason]}</li>
+          </ul>
+        )}
+      </td>
+    );
+  }
+
+  return (
+    <td>
+      <div>A <span className={`badge ${result.a.pass ? "pass" : "fail"}`}>{result.a.pass ? "PASS" : "FAIL"}</span></div>
+      <div>{result.a.reason}</div>
+      <div>B <span className={`badge ${result.b.pass ? "pass" : "fail"}`}>{result.b.pass ? "PASS" : "FAIL"}</span></div>
+      <div>{result.b.reason}</div>
+      <div>Judged regression: <strong>{result.regressed ? "yes" : "no"}</strong></div>
+    </td>
+  );
+}
+
 export default function RunPanel() {
+  const [includeJudge, setIncludeJudge] = useState(false);
   const [running, setRunning] = useState(false);
   const [data, setData] = useState<RunResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -47,7 +87,7 @@ export default function RunPanel() {
     setError(null);
     setData(null);
     try {
-      const res = await fetch("/api/run", {
+      const res = await fetch(includeJudge ? "/api/run?judge=1" : "/api/run", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(sampleSuite),
@@ -70,6 +110,17 @@ export default function RunPanel() {
       <button onClick={runSample} disabled={running}>
         {running ? "Running..." : "Run sample"}
       </button>
+      <p>
+        <label>
+          <input
+            type="checkbox"
+            checked={includeJudge}
+            disabled={running}
+            onChange={(event) => setIncludeJudge(event.target.checked)}
+          />{" "}Include semantic judge
+        </label>
+        {" "}(requires server enablement; up to 10 extra calls)
+      </p>
 
       {error && <div className="banner" role="alert">{error}</div>}
 
@@ -89,6 +140,14 @@ export default function RunPanel() {
             </div>
           )}
 
+          {data.judge && (
+            <p>
+              <strong>Semantic judge:</strong> {data.judge.model}, {data.judge.attemptedCalls} calls attempted,{" "}
+              {data.judge.evaluatedRows} evaluated, {data.judge.skippedRows} skipped, {data.judge.failedCalls} errors,{" "}
+              {data.judge.regressions} judged regressions, {(data.judge.durationMs / 1000).toFixed(1)}s
+            </p>
+          )}
+
           <table>
             <thead>
               <tr>
@@ -97,6 +156,7 @@ export default function RunPanel() {
                 <th>A (old prompt)</th>
                 <th>B (new prompt)</th>
                 <th>B regressed</th>
+                {data.judge && <th>Semantic judge</th>}
               </tr>
             </thead>
             <tbody>
@@ -113,6 +173,7 @@ export default function RunPanel() {
                       <span className={`badge ${row.regressed ? "fail" : "pass"}`}>{row.regressed ? "YES" : "no"}</span>
                     )}
                   </td>
+                  {data.judge && <JudgeCell result={row.judge} />}
                 </tr>
               ))}
             </tbody>
