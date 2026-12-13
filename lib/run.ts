@@ -4,31 +4,36 @@ import type { PromptResult, RunResponse, RunRow, Suite } from "./types";
 
 const CALL_TIMEOUT_MS = 45_000;
 
-function errorMessage(err: unknown): string {
-  // Gateway errors carry terminal color codes meant for server logs.
-  const message = (err instanceof Error ? err.message : String(err)).replace(/\u001b\[[0-9;]*m/g, "").trim();
-  return message.length > 400 ? `${message.slice(0, 400)}...` : message;
-}
-
 async function runOne(model: string, system: string, input: string, checks: string[]): Promise<PromptResult> {
-  const started = Date.now();
+  const started = performance.now();
+  const abortSignal = AbortSignal.timeout(CALL_TIMEOUT_MS);
+  let generation;
   try {
-    const { text } = await generateText({
+    generation = await generateText({
       model,
       system,
       prompt: input,
-      maxRetries: 1,
-      abortSignal: AbortSignal.timeout(CALL_TIMEOUT_MS),
+      maxOutputTokens: 256,
+      maxRetries: 0,
+      abortSignal,
     });
-    const { pass, results } = runChecks(text, checks);
-    return { output: text, pass, checks: results, latencyMs: Date.now() - started };
-  } catch (err) {
-    return { output: "", pass: false, checks: [], error: errorMessage(err), latencyMs: Date.now() - started };
+  } catch {
+    return {
+      pass: null,
+      checks: [],
+      error: abortSignal.aborted ? "Model call timed out" : "Model call failed",
+      latencyMs: performance.now() - started,
+    };
   }
+
+  const latencyMs = performance.now() - started;
+  const { text } = generation;
+  const { pass, results } = runChecks(text, checks);
+  return { output: text, pass, checks: results, latencyMs };
 }
 
 export async function runSuite(suite: Suite): Promise<RunResponse> {
-  const started = Date.now();
+  const started = performance.now();
 
   const rows: RunRow[] = await Promise.all(
     suite.cases.flatMap((testCase) =>
@@ -37,7 +42,7 @@ export async function runSuite(suite: Suite): Promise<RunResponse> {
           runOne(model, suite.promptA, testCase.input, testCase.checks),
           runOne(model, suite.promptB, testCase.input, testCase.checks),
         ]);
-        return { caseId: testCase.id, model, a, b, regressed: a.pass && !b.pass };
+        return { caseId: testCase.id, model, a, b, regressed: a.pass === true && b.pass === false };
       }),
     ),
   );
@@ -45,9 +50,9 @@ export async function runSuite(suite: Suite): Promise<RunResponse> {
   return {
     suiteName: suite.name,
     totalCalls: rows.length * 2,
-    failedCalls: rows.reduce((n, r) => n + (r.a.error ? 1 : 0) + (r.b.error ? 1 : 0), 0),
+    failedCalls: rows.reduce((n, r) => n + (r.a.pass === null ? 1 : 0) + (r.b.pass === null ? 1 : 0), 0),
     regressions: rows.filter((r) => r.regressed).length,
-    durationMs: Date.now() - started,
+    durationMs: performance.now() - started,
     rows,
   };
 }

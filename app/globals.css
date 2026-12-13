@@ -140,6 +140,11 @@ code {
   color: var(--fail);
 }
 
+.badge.error {
+  background: rgba(210, 153, 34, 0.15);
+  color: var(--warn);
+}
+
 .reasons {
   margin: 6px 0 0;
   padding-left: 18px;
