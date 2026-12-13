@@ -8,6 +8,15 @@ describe("valid_json", () => {
   it("passes JSON wrapped in a code fence", () => {
     expect(runCheck('```json\n{"a":1}\n```', "valid_json").pass).toBe(true);
   });
+  it.each(["null", "42", ' [1] ', '"text"'])("passes any valid JSON value: %s", (output) => {
+    expect(runCheck(output, "valid_json").pass).toBe(true);
+  });
+  it("rejects even an empty argument", () => {
+    expect(runCheck("{}", "valid_json:")).toMatchObject({ pass: false, reason: "valid_json takes no argument" });
+  });
+  it("does not echo invalid output in the reason", () => {
+    expect(runCheck("sensitive model output", "valid_json").reason).toBe("not valid JSON");
+  });
   it("fails prose with a reason", () => {
     const r = runCheck("The customer was charged twice.", "valid_json");
     expect(r.pass).toBe(false);
@@ -32,12 +41,24 @@ describe("max_words", () => {
   });
   it("counts empty output as zero words", () => {
     expect(countWords("   ")).toBe(0);
+    expect(runCheck(" \t\n", "max_words:0")).toMatchObject({ pass: true, reason: "0 words <= 0" });
+    expect(runCheck("one", "max_words:0").pass).toBe(false);
+  });
+  it.each(["-1", "1.5", "1e2", "9007199254740992"])("rejects invalid limit %s", (limit) => {
+    expect(runCheck("one", `max_words:${limit}`)).toMatchObject({
+      pass: false, reason: "max_words needs a nonnegative safe integer",
+    });
   });
 });
 
 describe("must_include", () => {
   it("matches case-insensitively", () => {
     expect(runCheck("Customer wants a REFUND now", "must_include:refund").pass).toBe(true);
+    expect(runCheck("CHARGED twice", "must_include:charge").pass).toBe(true);
+  });
+  it("preserves a literal colon and punctuation in a trimmed argument", () => {
+    expect(runCheck("Total: $49", " must_include : total: $49 ").pass).toBe(true);
+    expect(runCheck("Total:  49", "must_include:total: $49").pass).toBe(false);
   });
   it("fails with the missing word in the reason", () => {
     expect(runCheck("Customer is upset", "must_include:refund").reason).toBe('missing "refund"');

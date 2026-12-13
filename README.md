@@ -9,20 +9,10 @@ Built with Next.js (App Router), TypeScript, and the [Vercel AI SDK](https://ai-
 Requires Node.js 20.9 or newer.
 
 ```bash
-npm install
+npm ci
 ```
 
-Give the app an AI Gateway credential for local development. Pick one:
-
-- **API key:** copy `.env.example` to `.env.local` and set `AI_GATEWAY_API_KEY`. Create a key in the Vercel dashboard under **AI Gateway > API Keys**.
-- **Vercel OIDC token:** link the project and pull its env vars. This writes a short-lived `VERCEL_OIDC_TOKEN` to `.env.local` (rerun every 12 hours).
-
-  ```bash
-  vercel link
-  vercel env pull .env.local
-  ```
-
-`.env.local` is gitignored. Never commit keys.
+For local model calls, copy `.env.example` to the gitignored `.env.local`. Create a key in the Vercel dashboard under **AI Gateway > API Keys**, then set `AI_GATEWAY_API_KEY` in `.env.local`. Never commit the key or expose it to the browser. Tests do not need a key.
 
 ## Run
 
@@ -30,23 +20,21 @@ Give the app an AI Gateway credential for local development. Pick one:
 npm run dev
 ```
 
-Open http://localhost:3000 and click **Run sample**. It posts `data/suite.json` to `/api/run` and shows a table with each case, model, A pass/fail, B pass/fail, and whether B regressed, plus the total model calls and time taken. Expand **output** in any cell to see the raw model reply.
+Open [http://localhost:3000](http://localhost:3000) and click **Run sample** to make 20 paid or credit-metered model calls. The app posts `data/suite.json` to `/api/run` and displays 10 rows, one per case and model. Each cell shows **PASS**, **FAIL**, or **ERROR**; expand **output** to see a model reply. A row with a model error is **Not evaluated**, not a regression. The summary shows the number of model calls attempted, server run time, and any model errors.
 
 Other scripts:
 
 ```bash
-npm test           # unit tests for the rule checks
+npm test           # rule tests and API tests with mocked model calls
 npm run typecheck  # tsc --noEmit
 npm run build      # production build
 ```
 
-## Deploy
+## Vercel deployment configuration
 
-```bash
-vercel deploy
-```
+On Vercel, the AI SDK authenticates to AI Gateway with the project's OIDC token automatically. Leave `AI_GATEWAY_API_KEY` unset in Vercel project settings.
 
-On Vercel the AI Gateway authenticates with OIDC automatically. No API key is needed in project settings.
+Anyone who can reach an unprotected endpoint can repeatedly trigger paid runs. The bounds below limit one request, not total spending. Before exposing the demo publicly, arrange deployment protection or rate limits, plus a Gateway spending control. Use synthetic tickets only; do not send real customer data.
 
 ## Suite format
 
@@ -63,39 +51,43 @@ On Vercel the AI Gateway authenticates with OIDC automatically. No API key is ne
 }
 ```
 
-Each case runs as `generateText({ model, system: promptA | promptB, prompt: case.input })`. Model ids are AI Gateway ids (`creator/model`).
+Each case/model pair runs both variants in parallel. Server-side `generateText` receives the Gateway model ID (`provider/model`), the variant as `system`, and the ticket as `prompt`. `judge` and `expect` are metadata only; they're not sent to a model or used for scoring.
 
 ### Checks
 
 | Check | Passes when |
 | --- | --- |
-| `valid_json` | The whole output parses as JSON. A single surrounding Markdown code fence is allowed. |
-| `max_words:N` | The output has at most N whitespace-separated words. |
-| `must_include:word` | The output contains `word` (case-insensitive substring). |
+| `valid_json` | The whole output parses as JSON, after trimming and removing a single surrounding Markdown code fence if present. Any JSON value passes; this does not validate fields or object shape. |
+| `max_words:N` | The trimmed output has at most `N` whitespace-separated tokens. Blank text counts as zero. `N` must be a nonnegative safe integer written as decimal digits. |
+| `must_include:word` | The output contains the nonempty argument as a case-insensitive literal substring. For example, `charge` matches `charged`. |
 
-Unknown or malformed checks fail with a reason, so a typo can't pass silently. A model call that errors counts as a fail.
+Every check must pass. Rules measure syntax and keywords, not summary accuracy or urgency. Suites containing unknown or malformed checks are rejected before generation.
 
 ## API
 
-`POST /api/run` with a suite as the JSON body. Returns:
+Send a suite to `POST /api/run` as `application/json` (up to 32 KiB). A request may contain:
 
-```jsonc
+- One or two distinct models from the sample and one to five cases with distinct IDs (at most 20 calls).
+- A nonblank name and judge of up to 120 characters each, and two nonblank system prompts of up to 1,000 characters each.
+- Nonblank case IDs up to 64 characters, nonblank inputs up to 2,000 characters, and one to five distinct checks up to 120 characters each. Each case must include an `expect` string of up to 2,000 characters; it may be empty.
+
+Each model call has a 256-output-token limit, no SDK retries, and a 45-second timeout. `totalCalls` counts attempted SDK invocations, not billed events; `durationMs` measures elapsed run time, not the sum of call latencies. A validated run returns `200` even if some or all model calls error. Example with one model error:
+
+```json
 {
-  "suiteName": "...",
-  "totalCalls": 20,
-  "failedCalls": 0,
-  "regressions": 8,
-  "durationMs": 4210,
-  "rows": [
-    {
-      "caseId": "double-charge",
-      "model": "openai/gpt-4o-mini",
-      "a": { "output": "...", "pass": true, "checks": [{ "check": "valid_json", "pass": true, "reason": "parsed as JSON" }], "latencyMs": 900 },
-      "b": { "output": "...", "pass": false, "checks": [ ... ], "latencyMs": 1100 },
-      "regressed": true
-    }
-  ]
+  "suiteName": "Support ticket summarizer",
+  "totalCalls": 2,
+  "failedCalls": 1,
+  "regressions": 0,
+  "durationMs": 1100,
+  "rows": [{
+    "caseId": "double-charge",
+    "model": "openai/gpt-4o-mini",
+    "a": { "output": "{}", "pass": true, "checks": [{ "check": "valid_json", "pass": true, "reason": "parsed as JSON" }], "latencyMs": 900 },
+    "b": { "pass": null, "checks": [], "error": "Model call failed", "latencyMs": 1100 },
+    "regressed": false
+  }]
 }
 ```
 
-An invalid suite returns 400 with a list of issues. A suite that would need more than 200 model calls is rejected.
+Only `a.pass: true` with `b.pass: false` is a regression. A `null` result is an upstream error, not a rule failure. Invalid JSON or an invalid suite returns `400` (with field paths for invalid suite fields), a body over 32 KiB returns `413`, and an unsupported content type returns `415`. No model calls start for rejected requests.
