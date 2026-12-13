@@ -6,4 +6,10 @@ export function sampleSuite(id: string, label: string, { name, promptA, promptB,
 }
 
 export const SUPPORT_SUITE = sampleSuite("support", "Support", SuiteSchema.parse(support));
-export const SAMPLE_SUITES = [SUPPORT_SUITE];
+export type SampleSuite = ReturnType<typeof sampleSuite>;
+type SampleCatalog = [SampleSuite, ...SampleSuite[]];
+export const SAMPLE_SUITES: SampleCatalog = [SUPPORT_SUITE];
+
+export function getSampleSuites(edge?: Suite): SampleCatalog {
+  return edge ? [...SAMPLE_SUITES, sampleSuite("edge", "Edge cases (Droid-generated)", edge)] : SAMPLE_SUITES;
+}

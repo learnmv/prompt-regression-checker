@@ -4,7 +4,7 @@ import { useRef, useState, type FormEvent } from "react";
 import RegressionReport from "@/components/RegressionReport";
 import TestCaseEditor from "@/components/TestCaseEditor";
 import { parseCaseDraft, serializeRunRequest } from "@/lib/run-request";
-import { SAMPLE_SUITES, SUPPORT_SUITE } from "@/lib/sample-suites";
+import type { SampleSuite } from "@/lib/sample-suites";
 import { EXAMPLE_REPORT } from "@/lib/example-report";
 import type { RunResponse } from "@/lib/types";
 
@@ -12,8 +12,8 @@ type ErrorBody = { error?: string; issues?: { path: string; message: string }[] 
 type Report = { data: RunResponse; source: "run" | "example" };
 const MAX_PROMPT_LENGTH = 1_000;
 
-export default function RunPanel() {
-  const [suiteId, setSuiteId] = useState(SUPPORT_SUITE.id);
+export default function RunPanel({ suites }: { suites: [SampleSuite, ...SampleSuite[]] }) {
+  const [suiteId, setSuiteId] = useState(suites[0].id);
   const [caseDrafts, setCaseDrafts] = useState<Record<string, string>>({});
   const [prompts, setPrompts] = useState({ promptA: "", promptB: "" });
   const [includeJudge, setIncludeJudge] = useState(false);
@@ -21,7 +21,7 @@ export default function RunPanel() {
   const [report, setReport] = useState<Report | null>(null);
   const [error, setError] = useState<string | null>(null);
   const requestInFlight = useRef(false);
-  const suite = SAMPLE_SUITES.find(({ id }) => id === suiteId) ?? SUPPORT_SUITE;
+  const suite = suites.find(({ id }) => id === suiteId) ?? suites[0];
   const { name, cases, models } = suite.metadata;
   const sampleCases = JSON.stringify(cases, null, 2);
   const caseDraft = caseDrafts[suite.id] ?? sampleCases;
@@ -115,7 +115,7 @@ export default function RunPanel() {
             <label>
               Sample suite
               <select value={suiteId} onChange={(event) => selectSuite(event.target.value)} disabled={running}>
-                {SAMPLE_SUITES.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
+                {suites.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
               </select>
             </label>
             <button className="demo-button secondary-button" type="button" onClick={loadSamplePrompts} disabled={running} aria-describedby="sample-prompts-help">
