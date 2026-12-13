@@ -46,12 +46,30 @@ export type PromptResult = {
   latencyMs: number;
 };
 
+export type JudgeVerdict = { pass: boolean; reason: string };
+
+export type JudgeResult =
+  | { status: "scored"; a: JudgeVerdict; b: JudgeVerdict; regressed: boolean }
+  | { status: "skipped"; reason: "missing_variant" | "missing_expect" | "input_limit" | "deadline" | "inconclusive_reference" }
+  | { status: "error"; code: "timeout" | "gateway_error" | "invalid_output" };
+
+export type JudgeSummary = {
+  model: string;
+  attemptedCalls: number;
+  failedCalls: number;
+  evaluatedRows: number;
+  skippedRows: number;
+  regressions: number;
+  durationMs: number;
+};
+
 export type RunRow = {
   caseId: string;
   model: string;
   a: PromptResult;
   b: PromptResult;
   regressed: boolean;
+  judge?: JudgeResult;
 };
 
 export type RunResponse = {
@@ -61,4 +79,5 @@ export type RunResponse = {
   regressions: number;
   durationMs: number;
   rows: RunRow[];
+  judge?: JudgeSummary;
 };
