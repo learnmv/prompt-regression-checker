@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import sample from "../../../data/suite.json";
+import bundledSuite from "../../../data/suite.json";
 import type { RunResponse } from "../../../lib/types";
 import { POST } from "./route";
 
@@ -18,6 +18,11 @@ vi.mock("ai", async (importOriginal) => ({ ...await importOriginal<typeof import
 
 const url = "http://localhost/api/run";
 const headers = { "Content-Type": "application/json; charset=utf-8" };
+const sample = {
+  ...bundledSuite,
+  promptA: "  Baseline for these mock calls.\nUse JSON.  ",
+  promptB: "Revision for these mock calls.\nKeep the urgency.\n",
+};
 const suite = { ...sample, models: sample.models.slice(0, 1), cases: sample.cases.slice(0, 1) };
 const good = '{"summary":"Duplicate charge","urgency":"high"}';
 const bad = "The customer reports a duplicate charge.";
@@ -39,6 +44,15 @@ afterEach(() => {
 const passes = { pass: true, reason: "Captures the duplicate charge and urgency." };
 const fails = { pass: false, reason: "Misses the urgency." };
 const scored = { referenceSufficient: true, first: fails, second: passes };
+
+it("rejects bundled metadata without both user prompts before generation", async () => {
+  expect(bundledSuite).not.toHaveProperty("promptA");
+  expect(bundledSuite).not.toHaveProperty("promptB");
+  const response = await post(bundledSuite);
+  expect(response.status).toBe(400);
+  expect((await response.json()).issues.map(({ path }: { path: string }) => path)).toEqual(["promptA", "promptB"]);
+  expect(generateText).not.toHaveBeenCalled();
+});
 
 describe("POST /api/run semantic judge", () => {
   it.each(["", "?judge=0", "?other=1"])("preserves the Step 1 contract for %s", async (flag) => {
@@ -213,8 +227,6 @@ describe("POST /api/run", () => {
 
     const pending = post(sample);
     await vi.waitFor(() => expect(generateText).toHaveBeenCalledTimes(20));
-    expect(sample.promptA).toBe('Summarize the support ticket in at most 2 sentences. Reply ONLY as JSON: {"summary": string, "urgency": "low"|"med"|"high"}');
-    expect(sample.promptB).toBe("Summarize the support ticket briefly and mention how urgent it is.");
     const pairs = sample.cases.flatMap(({ id, input }) => sample.models.map((model) => ({ id, input, model })));
     expect(generateText.mock.calls.map(([call]) => call)).toEqual(pairs.flatMap(({ input, model }) =>
       [sample.promptA, sample.promptB].map((system) => ({

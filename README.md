@@ -1,6 +1,6 @@
 # prompt-regression-checker
 
-Did your new prompt make things worse? Give it an old prompt (A), a new prompt (B), and some test cases. It runs every case with both prompts on several models, applies rule checks to each output, and shows which cases regressed (A passed, B failed).
+Did your new prompt make things worse? Enter a baseline (A) and a revision (B). The demo runs both against the same bundled support-ticket cases and models, applies rule checks, and shows where A passed but B failed.
 
 Built with Next.js (App Router), TypeScript, and the [Vercel AI SDK](https://ai-sdk.dev). All model calls go through the [Vercel AI Gateway](https://vercel.com/docs/ai-gateway), so one credential covers every provider.
 
@@ -20,9 +20,11 @@ For local model calls, copy `.env.example` to the gitignored `.env.local`. Creat
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) and edit **Prompt A (baseline)** and **Prompt B (revision)**. Both fields start with the bundled prompts and accept up to 1,000 characters each. Click **Run comparison** to submit the edited prompts with the same sample cases and models. Each comparison makes 20 paid or credit-metered model calls. **Reset to sample** restores the two example prompts locally without calling a model.
+Open [http://localhost:3000](http://localhost:3000) and enter **Prompt A (baseline)** and **Prompt B (revision)**. Both fields start blank. Each is required and accepts up to 1,000 characters. **Run comparison** sends the exact text you entered with the bundled cases and models and makes up to 20 paid or credit-metered model calls. There is no sign-in, prompt storage, or suite upload.
 
-The app displays 10 rows, one per case and model. Each cell shows **PASS**, **FAIL**, or **ERROR**; expand **output** to see a model reply. A row with a model error is **Not evaluated**, not a regression. The summary shows the number of model calls attempted, server run time, and any model errors.
+**View example report** shows a labeled synthetic report without a Gateway credential, API request, or model calls. It does not fill or change either prompt.
+
+The run report has 10 case/model pairs. Filter the report to focus on regressions or model errors, and compare the A and B answers and rule reasons side by side. A model error is **Not evaluated**, not a regression, and optional semantic judge results remain separate.
 
 ### Optional semantic judge
 
@@ -45,6 +47,8 @@ Anyone who can reach an unprotected endpoint can repeatedly trigger paid runs. T
 Leave `ENABLE_SEMANTIC_JUDGE` unset on reachable deployments unless access and request/spend controls are in place. It is a server switch, not authentication: once enabled, anyone who can reach the route can opt in directly, regardless of the UI checkbox. Rule-only requests also incur model costs.
 
 ## Suite format
+
+The browser combines user-entered prompts with bundled metadata in `data/suite.json`. Direct API callers still supply the full suite, including both prompts:
 
 ```jsonc
 {
