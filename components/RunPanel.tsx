@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import sampleSuite from "@/data/suite.json";
 import type { JudgeResult, PromptResult, RunResponse } from "@/lib/types";
 
 type ErrorBody = { error?: string; issues?: { path: string; message: string }[] };
+const MAX_PROMPT_LENGTH = 1_000;
 
 function ResultCell({ result }: { result: PromptResult }) {
   if (result.pass === null) {
@@ -77,20 +78,36 @@ function JudgeCell({ result }: { result?: JudgeResult }) {
 }
 
 export default function RunPanel() {
+  const [promptA, setPromptA] = useState(sampleSuite.promptA);
+  const [promptB, setPromptB] = useState(sampleSuite.promptB);
   const [includeJudge, setIncludeJudge] = useState(false);
   const [running, setRunning] = useState(false);
   const [data, setData] = useState<RunResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  async function runSample() {
-    setRunning(true);
+  const promptsValid = [promptA, promptB].every(prompt => prompt.trim() && prompt.length <= MAX_PROMPT_LENGTH);
+
+  function clearResults() {
     setError(null);
     setData(null);
+  }
+
+  function resetPrompts() {
+    setPromptA(sampleSuite.promptA);
+    setPromptB(sampleSuite.promptB);
+    clearResults();
+  }
+
+  async function runComparison(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (running || !promptsValid) return;
+    setRunning(true);
+    clearResults();
     try {
       const res = await fetch(includeJudge ? "/api/run?judge=1" : "/api/run", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(sampleSuite),
+        body: JSON.stringify({ ...sampleSuite, promptA, promptB }),
       });
       if (!res.ok) {
         const err: ErrorBody | null = await res.json().catch(() => null);
@@ -107,20 +124,59 @@ export default function RunPanel() {
 
   return (
     <section>
-      <button onClick={runSample} disabled={running}>
-        {running ? "Running..." : "Run sample"}
-      </button>
-      <p>
-        <label>
-          <input
-            type="checkbox"
-            checked={includeJudge}
-            disabled={running}
-            onChange={(event) => setIncludeJudge(event.target.checked)}
-          />{" "}Include semantic judge
-        </label>
-        {" "}(requires server enablement; up to 10 extra calls)
-      </p>
+      <form onSubmit={runComparison}>
+        <p id="prompt-help">
+          Both prompts are required, up to {MAX_PROMPT_LENGTH.toLocaleString("en-US")} characters each. The comparison
+          uses the sample tickets and models. Model calls may incur charges; do not enter secrets or customer data.
+        </p>
+        <div className="prompt-fields">
+          <label>
+            Prompt A (baseline)
+            <textarea
+              name="promptA"
+              value={promptA}
+              required
+              maxLength={MAX_PROMPT_LENGTH}
+              rows={5}
+              disabled={running}
+              aria-describedby="prompt-help"
+              onChange={(event) => { setPromptA(event.target.value); clearResults(); }}
+            />
+          </label>
+          <label>
+            Prompt B (revision)
+            <textarea
+              name="promptB"
+              value={promptB}
+              required
+              maxLength={MAX_PROMPT_LENGTH}
+              rows={5}
+              disabled={running}
+              aria-describedby="prompt-help"
+              onChange={(event) => { setPromptB(event.target.value); clearResults(); }}
+            />
+          </label>
+        </div>
+        <p>
+          <label>
+            <input
+              type="checkbox"
+              checked={includeJudge}
+              disabled={running}
+              onChange={(event) => setIncludeJudge(event.target.checked)}
+            />{" "}Include semantic judge
+          </label>
+          {" "}(requires server enablement; up to 10 extra calls)
+        </p>
+        <div className="prompt-actions">
+          <button type="submit" disabled={running || !promptsValid}>
+            {running ? "Running..." : "Run comparison"}
+          </button>
+          <button type="button" className="secondary-button" onClick={resetPrompts} disabled={running}>
+            Reset to sample
+          </button>
+        </div>
+      </form>
 
       {error && <div className="banner" role="alert">{error}</div>}
 

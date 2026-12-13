@@ -20,11 +20,13 @@ For local model calls, copy `.env.example` to the gitignored `.env.local`. Creat
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) and click **Run sample** to make 20 paid or credit-metered model calls. The app posts `data/suite.json` to `/api/run` and displays 10 rows, one per case and model. Each cell shows **PASS**, **FAIL**, or **ERROR**; expand **output** to see a model reply. A row with a model error is **Not evaluated**, not a regression. The summary shows the number of model calls attempted, server run time, and any model errors.
+Open [http://localhost:3000](http://localhost:3000) and edit **Prompt A (baseline)** and **Prompt B (revision)**. Both fields start with the bundled prompts and accept up to 1,000 characters each. Click **Run comparison** to submit the edited prompts with the same sample cases and models. Each comparison makes 20 paid or credit-metered model calls. **Reset to sample** restores the two example prompts locally without calling a model.
+
+The app displays 10 rows, one per case and model. Each cell shows **PASS**, **FAIL**, or **ERROR**; expand **output** to see a model reply. A row with a model error is **Not evaluated**, not a regression. The summary shows the number of model calls attempted, server run time, and any model errors.
 
 ### Optional semantic judge
 
-Rule-only is the default. For a private local run, add `ENABLE_SEMANTIC_JUDGE=1` to `.env.local`, restart the server, and select **Include semantic judge** before clicking **Run sample**. This adds up to 10 calls to `openai/gpt-4.1-mini`. The judge compares the meaning, factual grounding, and urgency of both model replies to the ticket and expected result. It ignores formatting. Its verdicts and regressions are separate from the rule results. A single judge reviewing both candidates can be biased; treat its verdicts as a signal, not ground truth.
+Rule-only is the default. For a private local run, add `ENABLE_SEMANTIC_JUDGE=1` to `.env.local`, restart the server, and select **Include semantic judge** before clicking **Run comparison**. This adds up to 10 calls to `openai/gpt-4.1-mini`. The judge compares the meaning, factual grounding, and urgency of both model replies to the ticket and expected result. It ignores formatting. Its verdicts and regressions are separate from the rule results. A single judge reviewing both candidates can be biased; treat its verdicts as a signal, not ground truth.
 
 Other scripts:
 
