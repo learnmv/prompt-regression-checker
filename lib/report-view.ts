@@ -7,6 +7,8 @@ export function buildReportView(rows: readonly RunRow[]) {
   const judgeRegressions = [];
   const errors = [];
   const remaining = [];
+  const failedCheckCounts = new Map<string, number>();
+  let unavailablePairs = 0;
   let modelErrors = 0;
   let judgeErrors = 0;
   let judgeSkipped = 0;
@@ -22,18 +24,32 @@ export function buildReportView(rows: readonly RunRow[]) {
     const entry = { row, ruleRegression, judgeRegression, hasError };
 
     modelErrors += modelErrorCount;
+    unavailablePairs += Number(modelErrorCount > 0);
     judgeErrors += Number(judgeError);
     judgeSkipped += Number(row.judge?.status === "skipped");
     judgeScored += Number(row.judge?.status === "scored");
     judgeRegressionCount += Number(judgeRegression);
 
-    if (ruleRegression) ruleRegressions.push(entry);
-    else if (judgeRegression) judgeRegressions.push(entry);
+    if (ruleRegression) {
+      ruleRegressions.push(entry);
+      const failedChecks = new Set(row.b.checks.filter(({ pass }) => pass === false).map(({ check }) => check));
+      for (const check of failedChecks) {
+        failedCheckCounts.set(check, (failedCheckCounts.get(check) ?? 0) + 1);
+      }
+    } else if (judgeRegression) judgeRegressions.push(entry);
     else if (hasError) errors.push(entry);
     else remaining.push(entry);
   }
 
   const regressions = [...ruleRegressions, ...judgeRegressions];
+  let topFailedCheck: { check: string; pairs: number } | undefined;
+  for (const [check, pairs] of failedCheckCounts) {
+    if (!topFailedCheck || pairs > topFailedCheck.pairs ||
+        (pairs === topFailedCheck.pairs && check < topFailedCheck.check)) {
+      topFailedCheck = { check, pairs };
+    }
+  }
+
   return {
     rowsByFilter: {
       all: [...regressions, ...errors, ...remaining],
@@ -47,6 +63,11 @@ export function buildReportView(rows: readonly RunRow[]) {
       judgeErrors,
       judgeSkipped,
       judgeScored,
+    },
+    ruleSummary: {
+      evaluatedPairs: rows.length - unavailablePairs,
+      unavailablePairs,
+      topFailedCheck,
     },
   };
 }

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import bundledSuite from "../../../data/suite.json";
+import support from "../../../data/suites/support.json";
 import type { RunResponse } from "../../../lib/types";
 import { POST } from "./route";
 
@@ -18,6 +18,8 @@ vi.mock("ai", async (importOriginal) => ({ ...await importOriginal<typeof import
 
 const url = "http://localhost/api/run";
 const headers = { "Content-Type": "application/json; charset=utf-8" };
+const { name, models, judge, cases } = support;
+const bundledSuite = { name, models, judge, cases };
 const sample = {
   ...bundledSuite,
   promptA: "  Baseline for these mock calls.\nUse JSON.  ",

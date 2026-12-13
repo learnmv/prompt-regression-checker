@@ -1,6 +1,11 @@
 import RunPanel from "@/components/RunPanel";
+import { loadEdgeSuite } from "@/lib/edge-suites";
+import { getSampleSuites } from "@/lib/sample-suites";
 
-export default function Home() {
+export const dynamic = "force-dynamic";
+
+export default async function Home() {
+  const suites = getSampleSuites(await loadEdgeSuite());
   return (
     <main className="demo-shell">
       <header className="demo-header">
@@ -10,7 +15,7 @@ export default function Home() {
           Test a prompt revision against your baseline. See what passed, what got worse, and where a model failed to answer.
         </p>
       </header>
-      <RunPanel />
+      <RunPanel suites={suites} />
     </main>
   );
 }

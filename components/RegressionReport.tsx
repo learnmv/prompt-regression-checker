@@ -10,6 +10,7 @@ type Tone = "good" | "bad" | "warn" | "neutral";
 type ReportEntry = ReturnType<typeof buildReportView>["rowsByFilter"]["all"][number];
 
 const countFormat = new Intl.NumberFormat("en-US");
+const pairCount = (count: number) => `${countFormat.format(count)} ${count === 1 ? "pair" : "pairs"}`;
 const secondsFormat = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
 const seconds = (milliseconds: number) => `${secondsFormat.format(milliseconds / 1000)} s`;
 const filters: { key: ReportFilter; label: string }[] = [
@@ -177,7 +178,13 @@ export default function RegressionReport({ data, source }: Props) {
   const allButton = useRef<HTMLButtonElement>(null);
   const headingId = useId();
   const filter = selection?.data === data && selection.source === source ? selection.filter : "all";
-  const { rowsByFilter, counts } = buildReportView(data.rows);
+  const { rowsByFilter, counts, ruleSummary } = buildReportView(data.rows);
+  const { evaluatedPairs, unavailablePairs, topFailedCheck } = ruleSummary;
+  const ruleVerdict = counts.ruleRegressions === 0 ? "No rule regressions" :
+    `${countFormat.format(counts.ruleRegressions)} rule ${counts.ruleRegressions === 1 ? "regression" : "regressions"}`;
+  const headline = evaluatedPairs > 0
+    ? `${ruleVerdict} across ${countFormat.format(evaluatedPairs)} evaluated ${evaluatedPairs === 1 ? "pair" : "pairs"}.`
+    : unavailablePairs > 0 ? "No pairs could be evaluated for rule regressions." : "No pairs to evaluate.";
   const example = source === "example";
   const showJudge = data.judge !== undefined || counts.judgeScored + counts.judgeSkipped + counts.judgeErrors > 0;
   const visible = rowsByFilter[filter];
@@ -199,6 +206,17 @@ export default function RegressionReport({ data, source }: Props) {
             {countFormat.format(data.totalCalls)} model call{data.totalCalls === 1 ? "" : "s"} attempted · {seconds(data.durationMs)}
           </p>
         )}
+        <div className={styles.ruleSummary}>
+          <p>
+            <strong>{headline}</strong>
+            {topFailedCheck ? (
+              <> Most frequent failed check: <code translate="no">{topFailedCheck.check}</code> ({pairCount(topFailedCheck.pairs)}).</>
+            ) : null}
+          </p>
+          {unavailablePairs > 0 ? (
+            <p className={styles.unavailable}>{pairCount(unavailablePairs)} unavailable due to model errors.</p>
+          ) : null}
+        </div>
       </header>
 
       <dl className={styles.metrics}>

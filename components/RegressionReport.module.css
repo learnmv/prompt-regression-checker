@@ -77,6 +77,24 @@
   max-width: 33ch;
 }
 
+.ruleSummary {
+  flex-basis: 100%;
+}
+
+.ruleSummary p {
+  margin: 0;
+}
+
+.ruleSummary code {
+  white-space: pre-wrap;
+}
+
+.ruleSummary .unavailable {
+  margin-block-start: 0.25rem;
+  color: var(--rr-muted);
+  font-size: 0.875rem;
+}
+
 .metrics,
 .judgeMetrics {
   display: grid;

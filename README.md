@@ -1,8 +1,20 @@
 # prompt-regression-checker
 
-Did your new prompt make things worse? Enter a baseline (A) and a revision (B). The demo runs both against the same bundled support-ticket cases and models, applies rule checks, and shows where A passed but B failed.
+## Who it's for
 
-Built with Next.js (App Router), TypeScript, and the [Vercel AI SDK](https://ai-sdk.dev). All model calls go through the [Vercel AI Gateway](https://vercel.com/docs/ai-gateway), so one credential covers every provider.
+This is for people editing prompts who need to see whether a revision made model answers worse. Compare the baseline and revision side by side to distinguish rule regressions from calls that failed.
+
+Built with Next.js (App Router), TypeScript, and the [Vercel AI SDK](https://ai-sdk.dev). The app's live model calls go through the [Vercel AI Gateway](https://vercel.com/docs/ai-gateway), so one credential covers every provider.
+
+## Try it in 30 seconds
+
+From an installed checkout:
+
+1. Start the app with `npm run dev` and open [localhost:3000](http://localhost:3000).
+2. Click **View example report**. It shows a labeled, synthetic report with four case/model pairs and does not change either prompt.
+3. Open **Regressions** and **Errors** to compare a rule failure with a model call that could not be evaluated.
+
+The example needs no Gateway key, sends no request to the comparison API, and makes no model calls.
 
 ## Setup
 
@@ -14,19 +26,38 @@ npm ci
 
 For local model calls, copy `.env.example` to the gitignored `.env.local`. Create a key in the Vercel dashboard under **AI Gateway > API Keys**, then set `AI_GATEWAY_API_KEY` in `.env.local`. Never commit the key or expose it to the browser. Tests do not need a key.
 
-## Run
+## Run a live comparison
 
-```bash
-npm run dev
-```
+1. Open the local demo at [localhost:3000](http://localhost:3000).
+2. Choose a **Sample suite**.
+3. Click **Load sample prompts** to replace both fields with the selected examples, or enter your own synthetic baseline and revision. Both fields start blank and accept up to 1,000 characters each.
+4. Click **Run comparison** to send the exact prompt text with the case and model list.
 
-Open [http://localhost:3000](http://localhost:3000) and enter **Prompt A (baseline)** and **Prompt B (revision)**. Both fields start blank. Each is required and accepts up to 1,000 characters. **Run comparison** sends the exact text you entered with the bundled cases and models and makes up to 20 paid or credit-metered model calls. There is no sign-in, prompt storage, or suite upload.
+A live comparison requires Gateway access and makes up to 20 paid or credit-metered generation calls. Use synthetic prompts and tickets only. There is no sign-in, prompt storage, or suite upload.
 
-**View example report** shows a labeled synthetic report without a Gateway credential, API request, or model calls. It does not fill or change either prompt.
+The bundled Support suite has five cases and two models. Engineering is not bundled. Expand **Test cases (JSON)** to edit one to five cases with distinct IDs. For a no-call validation demo, remove a comma and then click **Reset to sample** to restore the selected suite's cases without changing either prompt.
 
-The run report has 10 case/model pairs. Filter the report to focus on regressions or model errors, and compare the A and B answers and rule reasons side by side. A model error is **Not evaluated**, not a regression, and optional semantic judge results remain separate.
+Each report row compares A and B for one case and model. The headline counts evaluated pairs and rule regressions across the entire report, even when filtered. If either model call errors, the pair is unavailable for rule comparison, not a regression. Semantic judge results are separate.
 
-### Optional semantic judge
+## Generate edge cases with Factory Droid
+
+The credential-free demo does not need generated cases. From an installed Windows checkout with Factory access, run:
+
+~~~powershell
+powershell.exe -NoProfile -File .\scripts\gen-cases.ps1 -Name synthetic
+~~~
+
+If Droid is not on PATH, supply the full executable path with `-DroidPath`. The wrapper uses Factory model access, not the app's Gateway key. It runs in temporary scratch with restricted file tools and folder-trust checks; scratch is not a sandbox. If local trust or tool policy blocks it, do not bypass those controls.
+
+The wrapper validates and saves `data/suites/synthetic.edge.json` without overwriting an existing file. Review generated content before using it. Reopen the demo to see **Edge cases (Droid-generated)** when a valid fixture is available. A generated Edge suite is not an Engineering suite. To validate an existing file locally without generation, use:
+
+~~~powershell
+node .\node_modules\tsx\dist\cli.mjs .\scripts\validate-suite.ts .\data\suites\synthetic.edge.json
+~~~
+
+The generator was tested with a fake local executable, not real Factory generation. See [FACTORY_LOG.md](FACTORY_LOG.md).
+
+## Optional semantic judge
 
 Rule-only is the default. For a private local run, add `ENABLE_SEMANTIC_JUDGE=1` to `.env.local`, restart the server, and select **Include semantic judge** before clicking **Run comparison**. This adds up to 10 calls to `openai/gpt-4.1-mini`. The judge compares the meaning, factual grounding, and urgency of both model replies to the ticket and expected result. It ignores formatting. Its verdicts and regressions are separate from the rule results. A single judge reviewing both candidates can be biased; treat its verdicts as a signal, not ground truth.
 
@@ -48,7 +79,7 @@ Leave `ENABLE_SEMANTIC_JUDGE` unset on reachable deployments unless access and r
 
 ## Suite format
 
-The browser combines user-entered prompts with bundled metadata in `data/suite.json`. Direct API callers still supply the full suite, including both prompts:
+The Support suite lives in `data/suites/support.json`. Both fields start blank; **Load sample prompts** copies the selected suite's examples into the editor. The browser sends the current editor text, validated case draft, and selected suite metadata. Direct API callers still supply the full suite, including both prompts:
 
 ```jsonc
 {
