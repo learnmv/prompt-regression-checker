@@ -54,6 +54,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
 });
 
 it("returns null without a client when history is disabled", async () => {
@@ -80,6 +81,9 @@ it("saves a stripped report row and returns the database id", async () => {
   createClient.mockReturnValue({ from });
   const leaking = { ...report, promptA: "leak", promptB: "leak" } as unknown as RunResponse;
   await expect(saveRun(leaking)).resolves.toBe("db-id-1");
+  // Stripping works on a copy, so the caller's report is left untouched.
+  expect(leaking).toHaveProperty("promptA", "leak");
+  expect(leaking).toHaveProperty("promptB", "leak");
   expect(createClient).toHaveBeenCalledTimes(1);
   const [calledUrl, calledKey, options] = createClient.mock.calls[0];
   expect(calledUrl).toBe(`https://test-${counter}.supabase.co`);
@@ -109,6 +113,39 @@ it("derives the judged flag from the judge summary", async () => {
   };
   await expect(saveRun(judged)).resolves.toBe("db-id-2");
   expect((insert.mock.calls[0][0] as Record<string, unknown>).judged).toBe(true);
+});
+
+it("reuses the memoized client for repeated saves under the same config", async () => {
+  const { from, insert } = insertChain({ data: { id: "db-id-4" }, error: null });
+  createClient.mockReturnValue({ from });
+  await expect(saveRun(report)).resolves.toBe("db-id-4");
+  await expect(saveRun(report)).resolves.toBe("db-id-4");
+  expect(createClient).toHaveBeenCalledTimes(1);
+  expect(insert).toHaveBeenCalledTimes(2);
+});
+
+it("forwards each request through a custom fetch with a fresh 3s abort signal", async () => {
+  const { from } = insertChain({ data: { id: "db-id-5" }, error: null });
+  createClient.mockReturnValue({ from });
+  await expect(saveRun(report)).resolves.toBe("db-id-5");
+  const options = createClient.mock.calls[0][2];
+  const customFetch = options.global.fetch as (input: unknown, init?: unknown) => Promise<unknown>;
+  const realFetch = vi.fn((_input: unknown, _init?: unknown) => new Promise(() => {}));
+  vi.stubGlobal("fetch", realFetch);
+  void customFetch("https://test.supabase.co/rest/v1/runs", { method: "POST", body: "{}" });
+  void customFetch("https://test.supabase.co/rest/v1/runs", { method: "POST", body: "{}" });
+  expect(realFetch).toHaveBeenCalledTimes(2);
+  const [calledUrl, calledInit] = realFetch.mock.calls[0];
+  expect(calledUrl).toBe("https://test.supabase.co/rest/v1/runs");
+  const first = calledInit as { method?: string; body?: string; signal?: AbortSignal };
+  expect(first.method).toBe("POST");
+  expect(first.body).toBe("{}");
+  expect(first.signal).toBeInstanceOf(AbortSignal);
+  expect(first.signal?.aborted).toBe(false);
+  const second = realFetch.mock.calls[1][1] as { signal?: AbortSignal };
+  expect(second.signal).not.toBe(first.signal);
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  expect(first.signal?.aborted).toBe(false);
 });
 
 it("treats a resolved supabase error payload as a failed save", async () => {
