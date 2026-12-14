@@ -1,10 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import { POST } from "../app/api/run/route";
+import { MODEL_CATALOG, type ModelId } from "./models";
 import { parseCaseDraft, serializeRunRequest } from "./run-request";
-import type { Suite } from "./types";
+import { SuiteSchema, type Suite } from "./types";
 
 const runSuite = vi.hoisted(() => vi.fn(async () => ({ totalCalls: 2 })));
-vi.mock("./run", () => ({ runSuite }));
+vi.mock("./run", () => ({ RUN_DEADLINE_MS: 50_000, runSuite }));
 
 const sampleCase = {
   id: "  support-新  ",
@@ -109,7 +110,7 @@ describe("serializeRunRequest", () => {
     expect(Buffer.byteLength(exactBody, "utf8")).toBe(32_768);
     expect(serializeRunRequest(request)).toEqual({ ok: true, body: exactBody });
     expect((await post(exactBody)).status).toBe(200);
-    expect(runSuite).toHaveBeenCalledExactlyOnceWith(request, undefined);
+    expect(runSuite).toHaveBeenCalledExactlyOnceWith(request, expect.any(Number), false);
 
     cases[4].expect += "a";
     const overBody = JSON.stringify(request);
@@ -120,5 +121,28 @@ describe("serializeRunRequest", () => {
     });
     expect((await post(overBody)).status).toBe(413);
     expect(runSuite).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("suite models", () => {
+  it("accepts all ten verified models at once and still fits the 32 KiB cap", () => {
+    const ten = [...MODEL_CATALOG];
+    expect(SuiteSchema.safeParse({ ...suite, models: ten }).success).toBe(true);
+    const result = serializeRunRequest({ ...suite, models: ten });
+    expect(result.ok).toBe(true);
+    expect(result.ok ? Buffer.byteLength(result.body, "utf8") : 0).toBeLessThan(32_768);
+  });
+
+  const invalid: [string, ModelId[]][] = [
+    ["eleven models", [...MODEL_CATALOG, MODEL_CATALOG[0]]],
+    ["a duplicate", [suite.models[0], suite.models[0]]],
+    ["an unknown model id", ["unknown/model" as ModelId]],
+    ["an empty list", []],
+  ];
+  it.each(invalid)("rejects %s", (_reason, models) => {
+    const parsed = SuiteSchema.safeParse({ ...suite, models });
+    expect(parsed.success).toBe(false);
+    if (parsed.success) return;
+    expect(parsed.error.issues.map(({ path }) => path[0])).toContain("models");
   });
 });

@@ -9,7 +9,7 @@ it("exposes valid Support samples without including prompts in run metadata", ()
   expect(SUPPORT_SUITE.examples).toEqual({ promptA, promptB });
   expect(SUPPORT_SUITE.metadata).toEqual(metadata);
   expect(metadata.cases).toHaveLength(5);
-  expect(metadata.models).toHaveLength(2);
+  expect(metadata.models).toHaveLength(3);
 });
 
 it("adds a labeled Edge option only when a validated fixture is available", () => {

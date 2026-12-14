@@ -18,10 +18,11 @@ vi.mock("ai", async (importOriginal) => ({ ...await importOriginal<typeof import
 
 const url = "http://localhost/api/run";
 const headers = { "Content-Type": "application/json; charset=utf-8" };
-const { name, models, judge, cases } = support;
-const bundledSuite = { name, models, judge, cases };
+const { name, judge, cases } = support;
+const bundledSuite = { name, models: support.models, judge, cases };
 const sample = {
   ...bundledSuite,
+  models: ["openai/gpt-4o-mini", "google/gemini-2.5-flash-lite"],
   promptA: "  Baseline for these mock calls.\nUse JSON.  ",
   promptB: "Revision for these mock calls.\nKeep the urgency.\n",
 };
@@ -109,10 +110,12 @@ describe("POST /api/run semantic judge", () => {
     }));
 
     const pending = post(sample, "?judge=1");
-    await vi.waitFor(() => expect(releaseGenerators).toHaveLength(20));
+    await vi.waitFor(() => expect(releaseGenerators).toHaveLength(12));
     expect(releaseJudges).toHaveLength(0);
     now = 125;
-    releaseGenerators.reverse().forEach(release => release());
+    releaseGenerators.splice(0).reverse().forEach(release => release());
+    await vi.waitFor(() => expect(releaseGenerators).toHaveLength(8));
+    releaseGenerators.splice(0).forEach(release => release());
     await vi.waitFor(() => expect(releaseJudges).toHaveLength(10));
     now = 145;
     releaseJudges.reverse().forEach(release => release());
@@ -131,7 +134,7 @@ describe("POST /api/run semantic judge", () => {
     expect(generators.map(([{ model, system, prompt, maxOutputTokens, maxRetries }]) =>
       [model, system, prompt, maxOutputTokens, maxRetries])).toEqual(pairs.flatMap(({ testCase, model }) =>
       [sample.promptA, sample.promptB].map(system => [model, system, testCase.input, 256, 0])));
-    expect(timeout.mock.calls).toEqual([[45_000], ...Array.from({ length: 10 }, () => [8_000])]);
+    expect(timeout.mock.calls).toEqual([...Array.from({ length: 20 }, () => [20_000]), ...Array.from({ length: 10 }, () => [8_000])]);
     judges.forEach(([call], i) => {
       expect(call).toMatchObject({
         model: "openai/gpt-4.1-mini", output: expect.any(Object), maxOutputTokens: 384, maxRetries: 0,
@@ -190,7 +193,7 @@ describe("POST /api/run semantic judge", () => {
     expect(JSON.stringify(result)).not.toContain("private provider detail");
   });
 
-  it("clips the generation timer and skips a judge once the deadline has almost elapsed", async () => {
+  it("clips the generation timer to the deadline and never dispatches what cannot start", async () => {
     vi.stubEnv("ENABLE_SEMANTIC_JUDGE", "1");
     const clock = vi.spyOn(performance, "now").mockReturnValueOnce(0).mockReturnValue(49_000);
     const timeout = vi.spyOn(AbortSignal, "timeout");
@@ -200,17 +203,25 @@ describe("POST /api/run semantic judge", () => {
     });
     const response = await post(suite, "?judge=1");
     expect(response.status).toBe(200);
-    expect(timeout.mock.calls).toEqual([[4_000]]);
-    expect(generateText).toHaveBeenCalledTimes(2);
+    expect(timeout.mock.calls).toEqual([[1_000]]);
+    expect(generateText).toHaveBeenCalledTimes(1);
     expect(await response.json()).toMatchObject({
+      totalCalls: 1,
+      failedCalls: 1,
+      regressions: 0,
       judge: { attemptedCalls: 0, evaluatedRows: 0, failedCalls: 0, skippedRows: 1 },
-      rows: [{ judge: { status: "skipped", reason: "deadline" } }],
+      rows: [{
+        a: { pass: true },
+        b: { pass: null, checks: [], error: "Not evaluated" },
+        regressed: false,
+        judge: { status: "skipped", reason: "missing_variant" },
+      }],
     });
   });
 
   it("does not start generation after the request deadline", async () => {
     vi.stubEnv("ENABLE_SEMANTIC_JUDGE", "1");
-    vi.spyOn(performance, "now").mockReturnValueOnce(0).mockReturnValue(53_000);
+    vi.spyOn(performance, "now").mockReturnValueOnce(0).mockReturnValue(50_000);
     const response = await post(suite, "?judge=1");
     expect(response.status).toBe(408);
     expect(generateText).not.toHaveBeenCalled();
@@ -218,7 +229,7 @@ describe("POST /api/run semantic judge", () => {
 });
 
 describe("POST /api/run", () => {
-  it("starts the exact 20 sample calls in parallel and keeps suite order", async () => {
+  it("starts the exact 20 sample calls within the concurrency limit and keeps suite order", async () => {
     let now = 100;
     vi.spyOn(performance, "now").mockImplementation(() => now);
     const timeout = vi.spyOn(AbortSignal, "timeout");
@@ -228,6 +239,8 @@ describe("POST /api/run", () => {
     }));
 
     const pending = post(sample);
+    await vi.waitFor(() => expect(generateText).toHaveBeenCalledTimes(12));
+    complete.splice(0).reverse().forEach((resolve) => resolve());
     await vi.waitFor(() => expect(generateText).toHaveBeenCalledTimes(20));
     const pairs = sample.cases.flatMap(({ id, input }) => sample.models.map((model) => ({ id, input, model })));
     expect(generateText.mock.calls.map(([call]) => call)).toEqual(pairs.flatMap(({ input, model }) =>
@@ -235,17 +248,18 @@ describe("POST /api/run", () => {
         model, system, prompt: input, maxOutputTokens: 256, maxRetries: 0, abortSignal: expect.any(AbortSignal),
       })),
     ));
-    expect(timeout.mock.calls).toEqual(Array.from({ length: 20 }, () => [45_000]));
+    expect(timeout.mock.calls).toEqual(Array.from({ length: 20 }, () => [20_000]));
 
     now = 125;
-    complete.reverse().forEach((resolve) => resolve());
+    complete.splice(0).forEach((resolve) => resolve());
     const response = await pending;
     const result: RunResponse = await response.json();
     expect(response.status).toBe(200);
     expect(result).toMatchObject({ suiteName: sample.name, totalCalls: 20, failedCalls: 0, regressions: 0, durationMs: 25 });
     expect(result.rows.map(({ caseId, model }) => ({ id: caseId, model }))).toEqual(pairs.map(({ id, model }) => ({ id, model })));
     for (const { a, b, regressed } of result.rows) {
-      expect([a.pass, b.pass, regressed, a.latencyMs, b.latencyMs]).toEqual([true, true, false, 25, 25]);
+      expect([a.pass, b.pass, regressed]).toEqual([true, true, false]);
+      expect(a.latencyMs).toBe(b.latencyMs);
     }
   });
 

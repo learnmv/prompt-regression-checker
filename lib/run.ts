@@ -1,13 +1,34 @@
 import { generateText } from "ai";
+import { mapWithLimit } from "./concurrency";
 import { runChecks } from "./checks";
 import { judgePair, JUDGE_MODEL } from "./judge";
 import type { PromptResult, RunResponse, RunRow, Suite } from "./types";
 
-const CALL_TIMEOUT_MS = 45_000;
+export const RUN_DEADLINE_MS = 50_000;
 
-async function runOne(model: string, system: string, input: string, checks: string[], sharedSignal?: AbortSignal): Promise<PromptResult> {
+const CALL_TIMEOUT_MS = 20_000;
+const MAX_CONCURRENT_CALLS = 12;
+const MAX_JUDGE_PAIRS = 10;
+
+type CallCount = { dispatched: number };
+
+async function runOne(
+  model: string,
+  system: string,
+  input: string,
+  checks: string[],
+  deadline: number,
+  count: CallCount,
+): Promise<PromptResult> {
   const started = performance.now();
-  const abortSignal = sharedSignal ?? AbortSignal.timeout(CALL_TIMEOUT_MS);
+  const remaining = deadline - started;
+  if (remaining <= 0) {
+    // Past the shared deadline: the call is never dispatched, so no SDK
+    // invocation happens and totalCalls (dispatched calls) does not count it.
+    return { pass: null, checks: [], error: "Not evaluated", latencyMs: 0 };
+  }
+  count.dispatched += 1;
+  const abortSignal = AbortSignal.timeout(Math.min(remaining, CALL_TIMEOUT_MS));
   let generation;
   try {
     generation = await generateText({
@@ -22,7 +43,7 @@ async function runOne(model: string, system: string, input: string, checks: stri
     return {
       pass: null,
       checks: [],
-      error: abortSignal.aborted ? "Model call timed out" : "Model call failed",
+      error: performance.now() >= deadline ? "Not evaluated" : abortSignal.aborted ? "Model call timed out" : "Model call failed",
       latencyMs: performance.now() - started,
     };
   }
@@ -33,40 +54,49 @@ async function runOne(model: string, system: string, input: string, checks: stri
   return { output: text, pass, checks: results, latencyMs };
 }
 
-export function runSuite(suite: Suite): Promise<RunResponse>;
-export function runSuite(suite: Suite, judgeDeadline: number | undefined): Promise<RunResponse | null>;
-export async function runSuite(suite: Suite, judgeDeadline?: number): Promise<RunResponse | null> {
+export async function runSuite(suite: Suite, deadline: number, withJudge: boolean): Promise<RunResponse | null> {
   const started = performance.now();
-  let generationSignal: AbortSignal | undefined;
-  if (judgeDeadline !== undefined) {
-    const remaining = Math.floor(judgeDeadline - started);
-    if (remaining <= 0) return null;
-    generationSignal = AbortSignal.timeout(Math.min(remaining, CALL_TIMEOUT_MS));
-  }
+  if (deadline - started <= 0) return null;
 
-  const pairs = suite.cases.flatMap(testCase => suite.models.map(model => ({ testCase, model })));
-  const rows = await Promise.all(pairs.map(async ({ testCase, model }): Promise<RunRow> => {
-    const [a, b] = await Promise.all([
-      runOne(model, suite.promptA, testCase.input, testCase.checks, generationSignal),
-      runOne(model, suite.promptB, testCase.input, testCase.checks, generationSignal),
-    ]);
+  const pairs = suite.cases.flatMap((testCase) => suite.models.map((model) => ({ testCase, model })));
+  const tasks = pairs.flatMap(({ testCase, model }) => [
+    { testCase, model, variant: "a" as const },
+    { testCase, model, variant: "b" as const },
+  ]);
+  const count: CallCount = { dispatched: 0 };
+  const answers = await mapWithLimit(tasks, MAX_CONCURRENT_CALLS, ({ testCase, model, variant }) =>
+    runOne(model, variant === "a" ? suite.promptA : suite.promptB, testCase.input, testCase.checks, deadline, count),
+  );
+
+  const rows: RunRow[] = pairs.map(({ testCase, model }, index) => {
+    const a = answers[index * 2];
+    const b = answers[index * 2 + 1];
     return { caseId: testCase.id, model, a, b, regressed: a.pass === true && b.pass === false };
-  }));
+  });
 
   const response: RunResponse = {
     suiteName: suite.name,
-    totalCalls: rows.length * 2,
-    failedCalls: rows.reduce((n, r) => n + (r.a.pass === null ? 1 : 0) + (r.b.pass === null ? 1 : 0), 0),
-    regressions: rows.filter((r) => r.regressed).length,
+    totalCalls: count.dispatched,
+    failedCalls: answers.reduce((n, answer) => n + (answer.pass === null ? 1 : 0), 0),
+    regressions: rows.filter((row) => row.regressed).length,
     durationMs: performance.now() - started,
     rows,
   };
-  if (judgeDeadline === undefined) return response;
+  if (!withJudge) return response;
 
   const judgingStarted = performance.now();
-  const evaluated = await Promise.all(rows.map((row, index) => judgePair(
-    row, pairs[index].testCase, index, judgeDeadline,
-  )));
+  // Rule-regressed rows are judged first, then the rest, capped at ten pairs:
+  // a 10-model run produces up to 50 rows, far more than the deadline can judge.
+  const byPriority = [
+    ...rows.map((row, index) => ({ row, index })).filter(({ row }) => row.regressed),
+    ...rows.map((row, index) => ({ row, index })).filter(({ row }) => !row.regressed),
+  ];
+  const selected = new Set(byPriority.slice(0, MAX_JUDGE_PAIRS).map(({ index }) => index));
+  const evaluated = await Promise.all(rows.map((row, index) =>
+    selected.has(index)
+      ? judgePair(row, pairs[index].testCase, index, deadline)
+      : Promise.resolve({ status: "skipped", reason: "not_selected" } as const),
+  ));
   const judge = {
     model: JUDGE_MODEL,
     attemptedCalls: 0,

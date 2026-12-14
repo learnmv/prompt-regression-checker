@@ -125,3 +125,37 @@ describe("rule summary", () => {
     }
   });
 });
+
+describe("per-model summary", () => {
+  const modelRow = (model: string, a: PromptResult, b: PromptResult): RunRow => ({ ...row("any", a, b), model });
+
+  it("counts regressions and errors per model and sorts worst first", () => {
+    const rows = [
+      modelRow("a-model", pass, fail),
+      modelRow("a-model", error, pass),
+      modelRow("b-model", pass, pass),
+      modelRow("c-model", error, error),
+      modelRow("c-model", pass, fail),
+    ];
+    const { perModel } = buildReportView(rows);
+    expect(perModel).toEqual([
+      { model: "c-model", regressions: 1, errors: 2 },
+      { model: "a-model", regressions: 1, errors: 1 },
+      { model: "b-model", regressions: 0, errors: 0 },
+    ]);
+  });
+
+  it("counts Not-evaluated variants as errors, up to two per row", () => {
+    const notEvaluated: PromptResult = { pass: null, checks: [], error: "Not evaluated", latencyMs: 0 };
+    const { perModel } = buildReportView([
+      modelRow("m", notEvaluated, pass),
+      modelRow("m", pass, notEvaluated),
+    ]);
+    expect(perModel).toEqual([{ model: "m", regressions: 0, errors: 2 }]);
+  });
+
+  it("breaks ties by model id", () => {
+    const { perModel } = buildReportView([modelRow("z-model", pass, pass), modelRow("a-model", pass, pass)]);
+    expect(perModel.map(({ model }) => model)).toEqual(["a-model", "z-model"]);
+  });
+});

@@ -3,7 +3,6 @@ import { z } from "zod";
 import type { JudgeResult, JudgeVerdict, RunRow, TestCase } from "./types";
 
 export const JUDGE_MODEL = "openai/gpt-4.1-mini";
-export const JUDGED_RUN_DEADLINE_MS = 53_000;
 
 const MAX_INPUT_BYTES = 16 * 1024;
 const MAX_CALL_MS = 8_000;

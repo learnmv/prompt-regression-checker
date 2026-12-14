@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { parseCheck } from "./checks";
+import { MODEL_CATALOG } from "./models";
 
-const models = ["openai/gpt-4o-mini", "google/gemini-2.5-flash-lite"] as const;
 const nonblank = (max: number) =>
   z.string().max(max).refine((value) => value.trim().length > 0, "Must not be blank");
 const distinct = (values: readonly string[]) => new Set(values).size === values.length;
@@ -21,7 +21,7 @@ export const SuiteSchema = z.object({
   name: nonblank(120),
   promptA: nonblank(1_000),
   promptB: nonblank(1_000),
-  models: z.array(z.enum(models)).min(1).max(models.length).refine(distinct, "Models must be distinct"),
+  models: z.array(z.enum(MODEL_CATALOG)).min(1).max(MODEL_CATALOG.length).refine(distinct, "Models must be distinct"),
   judge: nonblank(120),
   cases: z.array(CaseSchema).min(1).max(5).refine(
     (cases) => distinct(cases.map(({ id }) => id)),
@@ -50,7 +50,7 @@ export type JudgeVerdict = { pass: boolean; reason: string };
 
 export type JudgeResult =
   | { status: "scored"; a: JudgeVerdict; b: JudgeVerdict; regressed: boolean }
-  | { status: "skipped"; reason: "missing_variant" | "missing_expect" | "input_limit" | "deadline" | "inconclusive_reference" }
+  | { status: "skipped"; reason: "missing_variant" | "missing_expect" | "input_limit" | "deadline" | "inconclusive_reference" | "not_selected" }
   | { status: "error"; code: "timeout" | "gateway_error" | "invalid_output" };
 
 export type JudgeSummary = {

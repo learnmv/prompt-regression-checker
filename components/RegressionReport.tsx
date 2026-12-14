@@ -25,6 +25,7 @@ const skipReasons: Record<Extract<JudgeResult, { status: "skipped" }>["reason"],
   input_limit: "The input exceeded the judge’s size limit.",
   deadline: "There was not enough time to start judging.",
   inconclusive_reference: "The input and expected result did not give the judge enough information.",
+  not_selected: "The judge scores at most 10 pairs per run and this pair was not selected.",
 };
 
 const judgeErrors: Record<Extract<JudgeResult, { status: "error" }>["code"], string> = {
@@ -178,7 +179,7 @@ export default function RegressionReport({ data, source }: Props) {
   const allButton = useRef<HTMLButtonElement>(null);
   const headingId = useId();
   const filter = selection?.data === data && selection.source === source ? selection.filter : "all";
-  const { rowsByFilter, counts, ruleSummary } = buildReportView(data.rows);
+  const { rowsByFilter, counts, ruleSummary, perModel } = buildReportView(data.rows);
   const { evaluatedPairs, unavailablePairs, topFailedCheck } = ruleSummary;
   const ruleVerdict = counts.ruleRegressions === 0 ? "No rule regressions" :
     `${countFormat.format(counts.ruleRegressions)} rule ${counts.ruleRegressions === 1 ? "regression" : "regressions"}`;
@@ -227,6 +228,28 @@ export default function RegressionReport({ data, source }: Props) {
       <p className={styles.explainer}>
         A rule regression means the baseline passed its checks and the revision failed. Model errors are not rule failures.
       </p>
+
+      {perModel.length > 0 ? (
+        <div className={styles.perModel}>
+          <div>
+            <h3>Per-Model Summary</h3>
+            <p>Regressions and model errors per model, worst model first.</p>
+          </div>
+          <ul className={styles.perModelList}>
+            {perModel.map(({ model, regressions, errors }) => (
+              <li key={model}>
+                <code className={styles.model} translate="no">{model}</code>
+                <Status tone={regressions > 0 ? "bad" : "neutral"}>
+                  {`${countFormat.format(regressions)} ${regressions === 1 ? "regression" : "regressions"}`}
+                </Status>
+                <Status tone={errors > 0 ? "warn" : "neutral"}>
+                  {`${countFormat.format(errors)} ${errors === 1 ? "error" : "errors"}`}
+                </Status>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
 
       {showJudge ? (
         <div className={styles.judgeSummary}>

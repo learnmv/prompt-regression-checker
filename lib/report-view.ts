@@ -14,6 +14,7 @@ export function buildReportView(rows: readonly RunRow[]) {
   let judgeSkipped = 0;
   let judgeScored = 0;
   let judgeRegressionCount = 0;
+  const perModelCounts = new Map<string, { model: string; regressions: number; errors: number }>();
 
   for (const row of rows) {
     const modelErrorCount = Number(row.a.pass === null) + Number(row.b.pass === null);
@@ -24,6 +25,10 @@ export function buildReportView(rows: readonly RunRow[]) {
     const entry = { row, ruleRegression, judgeRegression, hasError };
 
     modelErrors += modelErrorCount;
+    const modelEntry = perModelCounts.get(row.model) ?? { model: row.model, regressions: 0, errors: 0 };
+    modelEntry.regressions += Number(row.regressed);
+    modelEntry.errors += modelErrorCount;
+    perModelCounts.set(row.model, modelEntry);
     unavailablePairs += Number(modelErrorCount > 0);
     judgeErrors += Number(judgeError);
     judgeSkipped += Number(row.judge?.status === "skipped");
@@ -50,6 +55,11 @@ export function buildReportView(rows: readonly RunRow[]) {
     }
   }
 
+  const perModel = [...perModelCounts.values()].sort(
+    (a, b) => b.regressions - a.regressions || b.errors - a.errors ||
+      (a.model < b.model ? -1 : a.model > b.model ? 1 : 0),
+  );
+
   return {
     rowsByFilter: {
       all: [...regressions, ...errors, ...remaining],
@@ -69,5 +79,6 @@ export function buildReportView(rows: readonly RunRow[]) {
       unavailablePairs,
       topFailedCheck,
     },
+    perModel,
   };
 }

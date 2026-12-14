@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import RegressionReport from "@/components/RegressionReport";
 import TestCaseEditor from "@/components/TestCaseEditor";
+import { DEFAULT_MODELS, MODEL_CATALOG } from "@/lib/models";
 import { parseCaseDraft, serializeRunRequest } from "@/lib/run-request";
 import type { SampleSuite } from "@/lib/sample-suites";
 import { EXAMPLE_REPORT } from "@/lib/example-report";
@@ -10,12 +11,26 @@ import type { RunResponse } from "@/lib/types";
 
 type ErrorBody = { error?: string; issues?: { path: string; message: string }[] };
 type Report = { data: RunResponse; source: "run" | "example"; runId?: string };
+type CatalogModel = (typeof MODEL_CATALOG)[number];
 const MAX_PROMPT_LENGTH = 1_000;
+const JUDGE_PAIR_CAP = 10;
+
+const MODEL_GROUPS: [provider: string, models: CatalogModel[]][] = (() => {
+  const groups = new Map<string, CatalogModel[]>();
+  for (const model of MODEL_CATALOG) {
+    const provider = model.split("/")[0];
+    const group = groups.get(provider);
+    if (group) group.push(model);
+    else groups.set(provider, [model]);
+  }
+  return [...groups.entries()];
+})();
 
 export default function RunPanel({ suites }: { suites: [SampleSuite, ...SampleSuite[]] }) {
   const [suiteId, setSuiteId] = useState(suites[0].id);
   const [caseDrafts, setCaseDrafts] = useState<Record<string, string>>({});
   const [prompts, setPrompts] = useState({ promptA: "", promptB: "" });
+  const [selectedModels, setSelectedModels] = useState<CatalogModel[]>([...DEFAULT_MODELS]);
   const [includeJudge, setIncludeJudge] = useState(false);
   const [running, setRunning] = useState(false);
   const [report, setReport] = useState<Report | null>(null);
@@ -25,17 +40,20 @@ export default function RunPanel({ suites }: { suites: [SampleSuite, ...SampleSu
   const copyReset = useRef<ReturnType<typeof setTimeout> | null>(null);
   const requestInFlight = useRef(false);
   const suite = suites.find(({ id }) => id === suiteId) ?? suites[0];
-  const { name, cases, models } = suite.metadata;
+  const { name, cases } = suite.metadata;
   const sampleCases = JSON.stringify(cases, null, 2);
   const caseDraft = caseDrafts[suite.id] ?? sampleCases;
   const parsedCases = parseCaseDraft(caseDraft);
-  const pairCount = parsedCases.ok ? parsedCases.cases.length * models.length : null;
+  const caseCount = parsedCases.ok ? parsedCases.cases.length : null;
+  const judgePairs = caseCount !== null && selectedModels.length > 0
+    ? Math.min(caseCount * selectedModels.length, JUDGE_PAIR_CAP)
+    : null;
   const promptsValid = Object.values(prompts).every(
     (prompt) => prompt.trim().length > 0 && prompt.length <= MAX_PROMPT_LENGTH,
   );
 
-  const request = promptsValid && parsedCases.ok
-    ? serializeRunRequest({ ...suite.metadata, ...prompts, cases: parsedCases.cases })
+  const request = promptsValid && parsedCases.ok && selectedModels.length > 0
+    ? serializeRunRequest({ ...suite.metadata, models: selectedModels, ...prompts, cases: parsedCases.cases })
     : null;
 
   function clearRunReport() {
@@ -57,6 +75,18 @@ export default function RunPanel({ suites }: { suites: [SampleSuite, ...SampleSu
   function editCases(value: string) {
     setCaseDrafts((current) => ({ ...current, [suite.id]: value }));
     clearRunReport();
+  }
+
+  function applyModels(next: readonly CatalogModel[]) {
+    setSelectedModels([...next]);
+    clearRunReport();
+  }
+
+  function toggleModel(model: CatalogModel) {
+    const selection = new Set(selectedModels);
+    if (selection.has(model)) selection.delete(model);
+    else selection.add(model);
+    applyModels(MODEL_CATALOG.filter((candidate) => selection.has(candidate)));
   }
 
   function loadSamplePrompts() {
@@ -131,7 +161,7 @@ export default function RunPanel({ suites }: { suites: [SampleSuite, ...SampleSu
           <span className="suite-tag">
             {parsedCases.ok
               ? `${parsedCases.cases.length} ${parsedCases.cases.length === 1 ? "case" : "cases"}`
-              : "Invalid case draft"} · {models.length} {models.length === 1 ? "model" : "models"}
+              : "Invalid case draft"} · {selectedModels.length} {selectedModels.length === 1 ? "model" : "models"}
           </span>
         </div>
         <form onSubmit={runComparison}>
@@ -147,6 +177,39 @@ export default function RunPanel({ suites }: { suites: [SampleSuite, ...SampleSu
             </button>
           </div>
           <p className="editor-note" id="sample-prompts-help">Loading samples replaces both prompt fields.</p>
+          <fieldset className="model-picker" aria-describedby="cost-note">
+            <legend>Models</legend>
+            <div className="model-presets">
+              <button className="demo-button secondary-button" type="button" disabled={running} onClick={() => applyModels(DEFAULT_MODELS)}>
+                Cheap 3
+              </button>
+              <button className="demo-button secondary-button" type="button" disabled={running} onClick={() => applyModels(MODEL_CATALOG)}>
+                Select all
+              </button>
+            </div>
+            <div className="model-groups">
+              {MODEL_GROUPS.map(([provider, providerModels]) => (
+                <div className="model-group" key={provider}>
+                  <h3 className="model-provider" translate="no">{provider}</h3>
+                  <ul>
+                    {providerModels.map((model) => (
+                      <li key={model}>
+                        <label>
+                          <input
+                            type="checkbox"
+                            checked={selectedModels.includes(model)}
+                            disabled={running}
+                            onChange={() => toggleModel(model)}
+                          />
+                          <code translate="no">{model}</code>
+                        </label>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+          </fieldset>
           <p className="editor-help" id="prompt-help">
             Both prompts are required, up to 1,000 characters each. Don’t enter secrets or customer data.
           </p>
@@ -197,7 +260,7 @@ export default function RunPanel({ suites }: { suites: [SampleSuite, ...SampleSu
                 onChange={(event) => { setIncludeJudge(event.target.checked); clearRunReport(); }}
               />{" "}Include semantic judge
             </label>{" "}
-            <span id="judge-help">{pairCount === null ? "(if enabled on the server)" : `(if enabled on the server; up to ${pairCount} extra calls)`}</span>
+            <span id="judge-help">{judgePairs === null ? "(if enabled on the server)" : `(if enabled on the server; up to ${judgePairs} extra calls)`}</span>
           </p>
           <div className="prompt-actions">
             <button className="demo-button primary-button" type="submit" disabled={running || !request?.ok}>
@@ -207,10 +270,12 @@ export default function RunPanel({ suites }: { suites: [SampleSuite, ...SampleSu
               View example report
             </button>
           </div>
-          <p className="editor-note">
-            {pairCount === null
+          <p className="editor-note" id="cost-note">
+            {caseCount === null
               ? "Fix the test cases to see the model call count."
-              : `Running uses up to ${pairCount * 2} model calls and may incur charges.`}{" "}
+              : selectedModels.length === 0
+                ? "Select at least one model to run a comparison."
+                : `This run uses ${caseCount * selectedModels.length * 2} model calls and may incur charges.`}{" "}
             The example uses no model calls.
           </p>
           {request && !request.ok && <p className="run-error" role="status">{request.error}</p>}

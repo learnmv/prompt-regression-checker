@@ -30,14 +30,38 @@ For local model calls, copy `.env.example` to the gitignored `.env.local`. Creat
 
 1. Open the local demo at [localhost:3000](http://localhost:3000).
 2. Choose a **Sample suite**.
-3. Click **Load sample prompts** to replace both fields with the selected examples, or enter your own synthetic baseline and revision. Both fields start blank and accept up to 1,000 characters each.
-4. Click **Run comparison** to send the exact prompt text with the case and model list.
+3. Select models with the **Models** checkboxes, grouped by provider. **Cheap 3** keeps the three cheapest verified models (the default); **Select all** takes all ten.
+4. Click **Load sample prompts** to replace both fields with the selected examples, or enter your own synthetic baseline and revision. Both fields start blank and accept up to 1,000 characters each.
+5. Click **Run comparison** to send the exact prompt text with the case and model list.
 
-A live comparison requires Gateway access and makes up to 20 paid or credit-metered generation calls. Use synthetic prompts and tickets only. There is no sign-in or suite upload. Prompts are never stored; optional run history saves finished reports only (see below).
+A live comparison requires Gateway access and makes up to 100 paid or credit-metered generation calls. Use synthetic prompts and tickets only. There is no sign-in or suite upload. Prompts are never stored; optional run history saves finished reports only (see below).
 
-The bundled Support suite has five cases and two models. Engineering is not bundled. Expand **Test cases (JSON)** to edit one to five cases with distinct IDs. For a no-call validation demo, remove a comma and then click **Reset to sample** to restore the selected suite's cases without changing either prompt.
+The bundled Support suite has five cases and defaults to the Cheap 3 models. Engineering is not bundled. Expand **Test cases (JSON)** to edit one to five cases with distinct IDs. For a no-call validation demo, remove a comma and then click **Reset to sample** to restore the selected suite's cases without changing either prompt.
 
-Each report row compares A and B for one case and model. The headline counts evaluated pairs and rule regressions across the entire report, even when filtered. If either model call errors, the pair is unavailable for rule comparison, not a regression. Semantic judge results are separate.
+Each report row compares A and B for one case and model. The headline counts evaluated pairs and rule regressions across the entire report, even when filtered. If either model call errors, the pair is unavailable for rule comparison, not a regression. Semantic judge results are separate. A per-model summary above the table lists each model's regressions and errors, worst first.
+
+## Models and cost
+
+A run may use one to ten models from the verified allow-list below: ten models across nine providers, each live-checked through the Vercel AI Gateway on 2026-12-13. Latency is a single tiny call per model; a cold start can be slower, and a model that drops out of one run usually answers the next.
+
+Model calls scale as **calls = cases × models × 2**: every case runs both prompt variants on every selected model. Five cases on the default **Cheap 3** selection is 30 calls, roughly $0.002; all ten models on five cases is 100 calls, at most about $0.03 and typically $0.01–0.02. The opt-in judge adds up to 10 calls at its own price. The run panel shows the live call count as you change the selection.
+
+| Provider | Gateway model id | Live latency | $/M in | $/M out | Per-call cost |
+| --- | --- | --- | --- | --- | --- |
+| openai | `openai/gpt-4o-mini` | 767 ms | 0.15 | 0.60 | $0.00027 |
+| google | `google/gemini-2.5-flash-lite` | 456 ms | 0.10 | 0.40 | $0.00018 |
+| openai | `openai/gpt-oss-20b` | 668 ms | 0.03 | 0.14 | $0.00006 |
+| alibaba | `alibaba/qwen3.7-flash` | 2,762 ms | 0.03 | 0.13 | $0.00006 |
+| nvidia | `nvidia/nemotron-3.5-lightning` | 321 ms | 0.06 | 0.16 | $0.00009 |
+| anthropic | `anthropic/claude-haiku-5.5` | 393 ms | 0.10 | 0.50 | $0.00020 |
+| meta | `meta/llama-4-scout` | 387 ms | 0.17 | 0.66 | $0.00030 |
+| mistral | `mistral/mistral-small` | 485 ms | 0.15 | 0.60 | $0.00027 |
+| deepseek | `deepseek/deepseek-v4-flash` | 470 ms | 0.13 | 0.26 | $0.00016 |
+| amazon | `amazon/nova-lite` | 403 ms | 0.06 | 0.24 | $0.00011 |
+
+Per-call cost is this app's worst case: about 750 input tokens (a 1,000-character prompt plus a 2,000-character case) and 256 output tokens at the cap. The **Cheap 3** preset selects the three cheapest verified models, `openai/gpt-oss-20b`, `alibaba/qwen3.7-flash`, and `nvidia/nemotron-3.5-lightning`, and is the picker's default.
+
+To re-verify these models later, run `node node_modules/tsx/dist/cli.mjs scripts/check-models.ts` with `AI_GATEWAY_API_KEY` in the environment.
 
 ## Generate edge cases with Factory Droid
 
@@ -85,13 +109,13 @@ Share links use random UUIDs and are unguessable, but anyone who has one can vie
 
 On Vercel, the AI SDK authenticates to AI Gateway with the project's OIDC token automatically. Leave `AI_GATEWAY_API_KEY` unset in Vercel project settings.
 
-Anyone who can reach an unprotected endpoint can repeatedly trigger paid runs. The bounds below limit one request, not total spending. Before exposing the demo publicly, arrange deployment protection or rate limits, plus a Gateway spending control. Use synthetic tickets only; do not send real customer data.
+Anyone who can reach an unprotected endpoint can repeatedly trigger paid runs. The bounds below limit one request, not total spending. Before exposing 100-call runs publicly, set a Gateway spending cap plus deployment protection or rate limits. Use synthetic tickets only; do not send real customer data.
 
 Leave `ENABLE_SEMANTIC_JUDGE` unset on reachable deployments unless access and request/spend controls are in place. It is a server switch, not authentication: once enabled, anyone who can reach the route can opt in directly, regardless of the UI checkbox. Rule-only requests also incur model costs. Treat `ENABLE_RUN_HISTORY` the same way. It is a server switch, not authentication; enabled publicly, it persists every visitor's report to your database and gives each a public link.
 
 ## Suite format
 
-The Support suite lives in `data/suites/support.json`. Both fields start blank; **Load sample prompts** copies the selected suite's examples into the editor. The browser sends the current editor text, validated case draft, and selected suite metadata. Direct API callers still supply the full suite, including both prompts:
+The Support suite lives in `data/suites/support.json`. Both fields start blank; **Load sample prompts** copies the selected suite's examples into the editor. The browser sends the current editor text, validated case draft, selected suite metadata, and the picker's model selection, which overrides the suite's `models`. Direct API callers still supply the full suite, including both prompts:
 
 ```jsonc
 {
@@ -122,11 +146,11 @@ Every check must pass. Rules measure syntax and keywords, not summary accuracy o
 
 Send a suite to `POST /api/run` as `application/json` (up to 32 KiB). A request may contain:
 
-- One or two distinct models from the sample and one to five cases with distinct IDs (at most 20 calls).
+- One to ten distinct models from the verified allow-list and one to five cases with distinct IDs (at most 100 calls).
 - A nonblank name and judge of up to 120 characters each, and two nonblank system prompts of up to 1,000 characters each.
 - Nonblank case IDs up to 64 characters, nonblank inputs up to 2,000 characters, and one to five distinct checks up to 120 characters each. Each case must include an `expect` string of up to 2,000 characters; it may be empty.
 
-Each model call has a 256-output-token limit, no SDK retries, and a 45-second timeout. `totalCalls` counts attempted SDK invocations, not billed events; `durationMs` measures elapsed run time, not the sum of call latencies. A validated run returns `200` even if some or all model calls error. Example with one model error:
+Each model call has a 256-output-token limit, no SDK retries, and a 20-second timeout, with at most 12 calls in flight. Every run shares one 50-second deadline from request entry (the route allows 60 seconds); calls that cannot start or finish by the deadline return as model errors (**Not evaluated**), never regressions. A Not evaluated pair means re-run the comparison, not that your revision regressed — a slow or cold-starting model can drop out of one run and answer the next. `totalCalls` counts dispatched SDK invocations, not billed events; `durationMs` measures elapsed run time, not the sum of call latencies. A validated run returns `200` even if some or all model calls error. Example with one model error:
 
 ```json
 {
@@ -153,4 +177,4 @@ Only `a.pass: true` with `b.pass: false` is a regression. A `null` result is an 
 
 - On a judged run, the existing counters still describe only generation and rule checks. The separate `judge` object lists the judge model, attempted and failed calls, evaluated and skipped rows, regressions, and elapsed time.
 - Each row adds a `judge` result. `scored` contains the A and B verdicts and short reasons; only A passing and B failing is a judged regression. `skipped` or `error` includes a reason code, not a verdict. Missing answers, blank expectations, oversized inputs, or insufficient time skip calls. An inconclusive reference can also skip scoring after a call. Judge failures never affect rule results.
-- Up to 20 generation calls and 10 judge calls can start, with no SDK retries and a combined configured output limit of 8,960 tokens. Judge input data is limited to 16 KiB per pair. Each judge call gets up to eight seconds within a shared 53-second deadline from request entry; generation retains its 45-second limit, clipped to that deadline. Rule-only timing is unchanged.
+- Up to 100 generation calls and 10 judge calls can start, with no SDK retries and a combined configured output limit of 29,440 tokens. Judge input data is limited to 16 KiB per pair. A judged run scores at most 10 pairs, rule-regressed rows first; rows beyond the cap are skipped with reason `not_selected`. Each judge call gets up to eight seconds, and generation and judging share one 50-second deadline from request entry; generation retains its 20-second per-call limit, clipped to that deadline.

@@ -413,6 +413,47 @@
   margin: 0;
 }
 
+.perModel {
+  background: var(--rr-surface);
+  border: 1px solid var(--rr-border);
+  border-radius: 0.9rem;
+  padding: 0.8rem 1rem;
+  margin-block: 0.75rem 0;
+  display: grid;
+  gap: 0.45rem;
+}
+
+.perModel h3,
+.perModel p {
+  margin: 0;
+}
+
+.perModel h3 {
+  font-size: 1rem;
+}
+
+.perModel p {
+  color: var(--rr-muted);
+  font-size: 0.875rem;
+}
+
+.perModelList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 0.85rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.perModelList li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
 @media (max-width: 42rem) {
   .judgeSummary,
   .pair {
