@@ -1,7 +1,7 @@
 import { expect, it, vi } from "vitest";
 import RegressionReport from "../../../components/RegressionReport";
 import type { RunResponse } from "../../../lib/types";
-import { SavedRunView } from "./page";
+import SavedRunView from "../../../components/SavedRunView";
 
 vi.mock("next/navigation", () => ({ notFound: vi.fn() }));
 vi.mock("../../../lib/db", () => ({ getRun: vi.fn(), parseSavedReport: vi.fn(), saveRun: vi.fn() }));
