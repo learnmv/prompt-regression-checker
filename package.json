@@ -10,6 +10,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@supabase/supabase-js": "2.109.0",
     "ai": "^6.0.347",
     "next": "^16.5.1",
     "react": "^19.3.1",
