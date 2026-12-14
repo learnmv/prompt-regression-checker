@@ -1,11 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import { POST } from "../app/api/run/route";
-import { MODEL_CATALOG, type ModelId } from "./models";
+import { MODEL_CATALOG } from "./models";
 import { parseCaseDraft, serializeRunRequest } from "./run-request";
-import { SuiteSchema, type Suite } from "./types";
+import type { Suite } from "./types";
 
 const runSuite = vi.hoisted(() => vi.fn(async () => ({ totalCalls: 2 })));
-vi.mock("./run", () => ({ RUN_DEADLINE_MS: 50_000, runSuite }));
+// The route also imports RUN_DEADLINE_MS from lib/run; mirror the shipped 50 s value.
+vi.mock("./run", () => ({ runSuite, RUN_DEADLINE_MS: 50_000 }));
 
 const sampleCase = {
   id: "  support-新  ",
@@ -125,24 +126,61 @@ describe("serializeRunRequest", () => {
 });
 
 describe("suite models", () => {
-  it("accepts all ten verified models at once and still fits the 32 KiB cap", () => {
-    const ten = [...MODEL_CATALOG];
-    expect(SuiteSchema.safeParse({ ...suite, models: ten }).success).toBe(true);
-    const result = serializeRunRequest({ ...suite, models: ten });
-    expect(result.ok).toBe(true);
-    expect(result.ok ? Buffer.byteLength(result.body, "utf8") : 0).toBeLessThan(32_768);
+  const tenModels: Suite["models"] = [...MODEL_CATALOG];
+
+  function postSuite(body: unknown) {
+    return POST(new Request("http://localhost/api/run", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }));
+  }
+
+  it("accepts all ten verified models at once", async () => {
+    const response = await postSuite({ ...suite, models: tenModels });
+    expect(response.status).toBe(200);
+    expect(runSuite).toHaveBeenLastCalledWith({ ...suite, models: tenModels }, expect.any(Number), false);
   });
 
-  const invalid: [string, ModelId[]][] = [
-    ["eleven models", [...MODEL_CATALOG, MODEL_CATALOG[0]]],
-    ["a duplicate", [suite.models[0], suite.models[0]]],
-    ["an unknown model id", ["unknown/model" as ModelId]],
-    ["an empty list", []],
-  ];
-  it.each(invalid)("rejects %s", (_reason, models) => {
-    const parsed = SuiteSchema.safeParse({ ...suite, models });
-    expect(parsed.success).toBe(false);
-    if (parsed.success) return;
-    expect(parsed.error.issues.map(({ path }) => path[0])).toContain("models");
+  it("accepts a single model with five cases", async () => {
+    const cases = Array.from({ length: 5 }, (_, index) => ({ ...sampleCase, id: `case-${index}` }));
+    const response = await postSuite({ ...suite, models: [MODEL_CATALOG[0]], cases });
+    expect(response.status).toBe(200);
+  });
+
+  it.each([
+    ["eleven models", { models: [...tenModels, "openai/gpt-4.1-nano"] }, "models"],
+    ["zero models", { models: [] }, "models"],
+    ["duplicate models", { models: [MODEL_CATALOG[0], MODEL_CATALOG[0]] }, "models"],
+    ["an unknown model id", { models: ["unsupported/model"] }, "models.0"],
+  ])("rejects %s without starting a run", async (_label, fields, path) => {
+    const callsBefore = runSuite.mock.calls.length;
+    const response = await postSuite({ ...suite, ...fields });
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({
+      issues: expect.arrayContaining([expect.objectContaining({ path })]),
+    });
+    expect(runSuite.mock.calls.length).toBe(callsBefore);
+  });
+
+  it("rejects six cases even with ten models", async () => {
+    const callsBefore = runSuite.mock.calls.length;
+    const cases = Array.from({ length: 6 }, (_, index) => ({ ...sampleCase, id: `case-${index}` }));
+    const response = await postSuite({ ...suite, models: tenModels, cases });
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({
+      issues: expect.arrayContaining([expect.objectContaining({ path: "cases" })]),
+    });
+    expect(runSuite.mock.calls.length).toBe(callsBefore);
+  });
+
+  it("serializes a ten-model, five-case suite within the 32 KiB body limit", () => {
+    const cases = Array.from({ length: 5 }, (_, index) => ({ ...sampleCase, id: `case-${index}` }));
+    const request: Suite = { ...suite, models: tenModels, cases };
+    const result = serializeRunRequest(request);
+    expect(result).toMatchObject({ ok: true });
+    if (!result.ok) throw new Error(result.error);
+    expect(Buffer.byteLength(result.body, "utf8")).toBeLessThanOrEqual(32 * 1024);
+    expect(JSON.parse(result.body)).toEqual(request);
   });
 });

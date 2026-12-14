@@ -127,35 +127,54 @@ describe("rule summary", () => {
 });
 
 describe("per-model summary", () => {
-  const modelRow = (model: string, a: PromptResult, b: PromptResult): RunRow => ({ ...row("any", a, b), model });
+  const notEvaluated: PromptResult = { pass: null, checks: [], error: "Not evaluated", latencyMs: 0 };
 
-  it("counts regressions and errors per model and sorts worst first", () => {
+  function modelRow(model: string, a: PromptResult, b: PromptResult): RunRow {
+    return { caseId: "case", model, a, b, regressed: a.pass === true && b.pass === false };
+  }
+
+  it("groups regressions and errors per model and sorts worst first with a deterministic tie-break", () => {
     const rows = [
-      modelRow("a-model", pass, fail),
-      modelRow("a-model", error, pass),
-      modelRow("b-model", pass, pass),
-      modelRow("c-model", error, error),
-      modelRow("c-model", pass, fail),
+      modelRow("model-e", pass, pass),
+      modelRow("model-a", pass, fail),
+      modelRow("model-f", error, notEvaluated),
+      modelRow("model-b", pass, error),
+      modelRow("model-c", notEvaluated, notEvaluated),
+      modelRow("model-a", pass, fail),
+      modelRow("model-d", error, pass),
+      modelRow("model-b", pass, fail),
     ];
-    const { perModel } = buildReportView(rows);
+    const { perModel, counts } = buildReportView(rows);
     expect(perModel).toEqual([
-      { model: "c-model", regressions: 1, errors: 2 },
-      { model: "a-model", regressions: 1, errors: 1 },
-      { model: "b-model", regressions: 0, errors: 0 },
+      { model: "model-a", regressions: 2, errors: 0 },
+      { model: "model-b", regressions: 1, errors: 1 },
+      { model: "model-c", regressions: 0, errors: 2 },
+      { model: "model-f", regressions: 0, errors: 2 },
+      { model: "model-d", regressions: 0, errors: 1 },
+      { model: "model-e", regressions: 0, errors: 0 },
     ]);
+    expect(perModel.reduce((total, entry) => total + entry.regressions, 0)).toBe(counts.ruleRegressions);
+    expect(perModel.reduce((total, entry) => total + entry.errors, 0)).toBe(counts.modelErrors);
   });
 
-  it("counts Not-evaluated variants as errors, up to two per row", () => {
-    const notEvaluated: PromptResult = { pass: null, checks: [], error: "Not evaluated", latencyMs: 0 };
+  it("counts 0, 1, or 2 errors per row and includes Not evaluated", () => {
     const { perModel } = buildReportView([
-      modelRow("m", notEvaluated, pass),
-      modelRow("m", pass, notEvaluated),
+      modelRow("m", pass, pass),
+      modelRow("m", error, pass),
+      modelRow("m", notEvaluated, notEvaluated),
     ]);
-    expect(perModel).toEqual([{ model: "m", regressions: 0, errors: 2 }]);
+    expect(perModel).toEqual([{ model: "m", regressions: 0, errors: 3 }]);
   });
 
-  it("breaks ties by model id", () => {
-    const { perModel } = buildReportView([modelRow("z-model", pass, pass), modelRow("a-model", pass, pass)]);
-    expect(perModel.map(({ model }) => model)).toEqual(["a-model", "z-model"]);
+  it("returns a single entry for a single-model report", () => {
+    const { perModel } = buildReportView([
+      modelRow("only", pass, fail),
+      modelRow("only", pass, pass),
+    ]);
+    expect(perModel).toEqual([{ model: "only", regressions: 1, errors: 0 }]);
+  });
+
+  it("returns an empty per-model summary for no rows", () => {
+    expect(buildReportView([]).perModel).toEqual([]);
   });
 });

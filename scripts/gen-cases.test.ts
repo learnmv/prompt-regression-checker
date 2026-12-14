@@ -68,7 +68,7 @@ describe.skipIf(!windows)("gen-cases.ps1 with fake Droid", () => {
   beforeAll(() => {
     root = mkdtempSync(join(tmpdir(), "generator checkout with spaces "));
     for (const dir of ["scripts", "lib", "data"]) mkdirSync(join(root, dir));
-    for (const file of ["scripts/gen-cases.ps1", "scripts/validate-suite.ts", "lib/edge-suites.ts", "lib/judge.ts", "lib/types.ts", "lib/models.ts", "lib/checks.ts"]) {
+    for (const file of ["scripts/gen-cases.ps1", "scripts/validate-suite.ts", "lib/edge-suites.ts", "lib/judge.ts", "lib/models.ts", "lib/types.ts", "lib/checks.ts"]) {
       copyFileSync(join(repo, file), join(root, file));
     }
     symlinkSync(join(repo, "node_modules"), join(root, "node_modules"), "junction");

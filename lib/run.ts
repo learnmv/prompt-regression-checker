@@ -91,12 +91,14 @@ export async function runSuite(suite: Suite, deadline: number, withJudge: boolea
     ...rows.map((row, index) => ({ row, index })).filter(({ row }) => row.regressed),
     ...rows.map((row, index) => ({ row, index })).filter(({ row }) => !row.regressed),
   ];
-  const selected = new Set(byPriority.slice(0, MAX_JUDGE_PAIRS).map(({ index }) => index));
-  const evaluated = await Promise.all(rows.map((row, index) =>
-    selected.has(index)
-      ? judgePair(row, pairs[index].testCase, index, deadline)
-      : Promise.resolve({ status: "skipped", reason: "not_selected" } as const),
+  const chosen = byPriority.slice(0, MAX_JUDGE_PAIRS);
+  const judgeResults = await Promise.all(chosen.map(({ row, index }) =>
+    judgePair(row, pairs[index].testCase, index, deadline),
   ));
+  const judgeByIndex = new Map(chosen.map(({ index }, position) => [index, judgeResults[position]]));
+  const evaluated = rows.map((_row, index) =>
+    judgeByIndex.get(index) ?? ({ status: "skipped", reason: "not_selected" } as const),
+  );
   const judge = {
     model: JUDGE_MODEL,
     attemptedCalls: 0,

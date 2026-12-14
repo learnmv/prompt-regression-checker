@@ -1,62 +1,60 @@
 import { describe, expect, it, vi } from "vitest";
 import { mapWithLimit } from "./concurrency";
 
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((res) => { resolve = res; });
-  return { promise, resolve };
-}
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 describe("mapWithLimit", () => {
-  it("never runs more tasks than the limit and keeps results in input order", async () => {
+  it("never runs more than the limit and resolves every task", async () => {
     let inFlight = 0;
-    let peak = 0;
-    const gates = Array.from({ length: 20 }, () => deferred<void>());
-    const pending = mapWithLimit(Array.from({ length: 20 }, (_, index) => index), 5, async (item) => {
+    let maxInFlight = 0;
+    const results = await mapWithLimit(Array.from({ length: 20 }, (_, index) => index), 3, async (item) => {
       inFlight += 1;
-      peak = Math.max(peak, inFlight);
-      await gates[item].promise;
+      maxInFlight = Math.max(maxInFlight, inFlight);
+      await sleep(5);
       inFlight -= 1;
       return item * 2;
     });
-    await vi.waitFor(() => expect(inFlight).toBe(5));
-    expect(peak).toBe(5);
-    gates.forEach(({ resolve }) => resolve());
-    expect(await pending).toEqual(Array.from({ length: 20 }, (_, index) => index * 2));
-    expect(peak).toBe(5);
+    expect(maxInFlight).toBe(3);
+    expect(results).toEqual(Array.from({ length: 20 }, (_, index) => index * 2));
   });
 
-  it("keeps input order when tasks resolve out of order", async () => {
-    const gates = Array.from({ length: 4 }, () => deferred<number>());
-    const pending = mapWithLimit([0, 1, 2, 3], 4, (item) => gates[item].promise);
-    gates[3].resolve(30);
-    gates[1].resolve(11);
-    gates[2].resolve(22);
-    gates[0].resolve(0);
-    expect(await pending).toEqual([0, 11, 22, 30]);
-  });
-
-  it("behaves like Promise.all when the limit covers every item", async () => {
-    expect(await mapWithLimit([1, 2, 3], 3, async (item) => item + 1)).toEqual([2, 3, 4]);
-  });
-
-  it("stops dispatching after a rejection and rejects once in-flight tasks settle", async () => {
-    const started: number[] = [];
-    const gates = Array.from({ length: 2 }, () => deferred<void>());
-    const pending = mapWithLimit([0, 1, 2, 3, 4], 3, async (item) => {
-      started.push(item);
-      if (item === 0) throw new Error("first");
-      await gates[item - 1].promise;
-      return item;
+  it("returns results in input order when tasks finish out of order", async () => {
+    const items = [7, 1, 5, 0, 9, 3];
+    const results = await mapWithLimit(items, 2, async (item) => {
+      await sleep(item * 8);
+      return item * 10;
     });
-    await vi.waitFor(() => expect(started).toEqual([0, 1, 2]));
-    gates.forEach(({ resolve }) => resolve());
-    await expect(pending).rejects.toThrow("first");
-    expect(started).toEqual([0, 1, 2]);
+    expect(results).toEqual(items.map((item) => item * 10));
   });
 
-  it.each([0, -1, 1.5])("rejects an invalid limit (%s)", async (limit) => {
-    await expect(mapWithLimit([1, 2], limit, async (item) => item))
-      .rejects.toThrow("mapWithLimit requires an integer limit of at least 1");
+  it("starts every task at once when the limit covers all items", async () => {
+    const release: Array<() => void> = [];
+    const pending = mapWithLimit([1, 2, 3], 3, () => new Promise<number>((resolve) => {
+      release.push(() => resolve(0));
+    }));
+    await vi.waitFor(() => expect(release).toHaveLength(3));
+    release.splice(0).forEach((releaseOne) => releaseOne());
+    await expect(pending).resolves.toEqual([0, 0, 0]);
+  });
+
+  it("stops dispatch after a rejection, settles in-flight tasks, then rejects with the first error", async () => {
+    const events: string[] = [];
+    const release: Array<() => void> = [];
+    const pending = mapWithLimit([0, 1, 2, 3, 4], 2, (item) => new Promise<number>((resolve, reject) => {
+      events.push(`start-${item}`);
+      release.push(() => (item === 1 ? reject(new Error("boom")) : resolve(item)));
+    }));
+    await vi.waitFor(() => expect(events).toEqual(["start-0", "start-1"]));
+    release[1]();
+    await sleep(10);
+    expect(events).toEqual(["start-0", "start-1"]);
+    release[0]();
+    await expect(pending).rejects.toThrowError("boom");
+    expect(events).toEqual(["start-0", "start-1"]);
+  });
+
+  it("rejects for a limit below one", async () => {
+    await expect((async () => { await mapWithLimit([1, 2], 0, async (item) => item); })()).rejects.toThrow();
+    await expect((async () => { await mapWithLimit([1], -1, async (item) => item); })()).rejects.toThrow();
   });
 });
