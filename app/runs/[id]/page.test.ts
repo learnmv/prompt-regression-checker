@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import RegressionReport from "../../../components/RegressionReport";
+import SavedRunView from "../../../components/SavedRunView";
 import type { RunResponse } from "../../../lib/types";
-import RunPage, { SavedRunView } from "./page";
+import RunPage from "./page";
 
 const notFound = vi.hoisted(() => vi.fn(() => {
   throw new Error("not-found-thrown");
