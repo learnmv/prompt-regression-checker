@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import RegressionReport from "@/components/RegressionReport";
 import TestCaseEditor from "@/components/TestCaseEditor";
 import { parseCaseDraft, serializeRunRequest } from "@/lib/run-request";
@@ -9,7 +9,7 @@ import { EXAMPLE_REPORT } from "@/lib/example-report";
 import type { RunResponse } from "@/lib/types";
 
 type ErrorBody = { error?: string; issues?: { path: string; message: string }[] };
-type Report = { data: RunResponse; source: "run" | "example" };
+type Report = { data: RunResponse; source: "run" | "example"; runId?: string };
 const MAX_PROMPT_LENGTH = 1_000;
 
 export default function RunPanel({ suites }: { suites: [SampleSuite, ...SampleSuite[]] }) {
@@ -20,6 +20,9 @@ export default function RunPanel({ suites }: { suites: [SampleSuite, ...SampleSu
   const [running, setRunning] = useState(false);
   const [report, setReport] = useState<Report | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [clipboardFailed, setClipboardFailed] = useState(false);
+  const copyReset = useRef<ReturnType<typeof setTimeout> | null>(null);
   const requestInFlight = useRef(false);
   const suite = suites.find(({ id }) => id === suiteId) ?? suites[0];
   const { name, cases, models } = suite.metadata;
@@ -67,6 +70,23 @@ export default function RunPanel({ suites }: { suites: [SampleSuite, ...SampleSu
     setError(null);
   }
 
+  useEffect(() => () => {
+    if (copyReset.current) clearTimeout(copyReset.current);
+  }, []);
+
+  async function copyShareLink(runId: string) {
+    try {
+      await navigator.clipboard.writeText(`${window.location.origin}/runs/${runId}`);
+      setClipboardFailed(false);
+      setCopied(true);
+      if (copyReset.current) clearTimeout(copyReset.current);
+      copyReset.current = setTimeout(() => setCopied(false), 2_000);
+    } catch {
+      setCopied(false);
+      setClipboardFailed(true);
+    }
+  }
+
   async function runComparison(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (requestInFlight.current || !request?.ok) return;
@@ -87,7 +107,11 @@ export default function RunPanel({ suites }: { suites: [SampleSuite, ...SampleSu
         setError([body?.error ?? `Request failed (${response.status}).`, ...issues].join("\n"));
         return;
       }
-      setReport({ data: await response.json() as RunResponse, source: "run" });
+      const body = await response.json() as RunResponse & { runId?: string };
+      const { runId, ...data } = body;
+      setCopied(false);
+      setClipboardFailed(false);
+      setReport({ data, source: "run", runId: typeof runId === "string" ? runId : undefined });
     } catch {
       setError("Could not complete the comparison. Your prompts are still here; try again.");
     } finally {
@@ -197,6 +221,22 @@ export default function RunPanel({ suites }: { suites: [SampleSuite, ...SampleSu
       <p className="run-status" role="status">
         {running ? "Comparing both prompts across the sample cases…" : report?.source === "run" ? "Comparison report ready." : report ? "Example report ready." : ""}
       </p>
+      {report?.source === "run" && typeof report.runId === "string" ? (
+        <div className="share-row">
+          <button
+            className="demo-button secondary-button"
+            type="button"
+            onClick={() => {
+              if (typeof report.runId === "string") copyShareLink(report.runId);
+            }}
+          >
+            {copied ? "Copied" : "Copy share link"}
+          </button>
+          {clipboardFailed ? (
+            <span className="share-link">Copy failed. Open or select this link manually: /runs/{report.runId}</span>
+          ) : null}
+        </div>
+      ) : null}
       {report && <RegressionReport key={report.source} data={report.data} source={report.source} />}
     </div>
   );

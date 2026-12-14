@@ -247,3 +247,16 @@ body {
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+.share-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.share-link {
+  font-size: 0.875rem;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}

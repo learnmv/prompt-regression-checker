@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { saveRun } from "../../../lib/db";
 import { JUDGE_MODEL, JUDGED_RUN_DEADLINE_MS } from "../../../lib/judge";
 import { runSuite } from "../../../lib/run";
 import { SuiteSchema } from "../../../lib/types";
@@ -66,7 +67,9 @@ export async function POST(req: Request) {
   }
 
   const result = await runSuite(parsed.data, withJudge ? started + JUDGED_RUN_DEADLINE_MS : undefined);
-  return result === null
-    ? NextResponse.json({ error: "Run deadline expired before generation started" }, { status: 408 })
-    : NextResponse.json(result);
+  if (result === null) {
+    return NextResponse.json({ error: "Run deadline expired before generation started" }, { status: 408 });
+  }
+  const runId = process.env.ENABLE_RUN_HISTORY === "1" ? await saveRun(result) : null;
+  return NextResponse.json(runId === null ? result : { ...result, runId });
 }

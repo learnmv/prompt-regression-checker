@@ -33,7 +33,7 @@ For local model calls, copy `.env.example` to the gitignored `.env.local`. Creat
 3. Click **Load sample prompts** to replace both fields with the selected examples, or enter your own synthetic baseline and revision. Both fields start blank and accept up to 1,000 characters each.
 4. Click **Run comparison** to send the exact prompt text with the case and model list.
 
-A live comparison requires Gateway access and makes up to 20 paid or credit-metered generation calls. Use synthetic prompts and tickets only. There is no sign-in, prompt storage, or suite upload.
+A live comparison requires Gateway access and makes up to 20 paid or credit-metered generation calls. Use synthetic prompts and tickets only. There is no sign-in or suite upload. Prompts are never stored; optional run history saves finished reports only (see below).
 
 The bundled Support suite has five cases and two models. Engineering is not bundled. Expand **Test cases (JSON)** to edit one to five cases with distinct IDs. For a no-call validation demo, remove a comma and then click **Reset to sample** to restore the selected suite's cases without changing either prompt.
 
@@ -69,13 +69,25 @@ npm run typecheck  # tsc --noEmit
 npm run build      # production build
 ```
 
+## Run history (optional)
+
+Off by default. With `ENABLE_RUN_HISTORY=1` on the server, every finished comparison is saved to your Supabase project and gets a share link (`/runs/<id>`).
+
+Stored per run: the suite name, model IDs, the call/regression counters, duration, whether the judge ran, and the full report JSON (model outputs, check results, judge verdicts). Never stored: the two prompts, the suite upload, or any key. The server strips `promptA`/`promptB` before saving.
+
+The table has row-level security enabled with no policies: anonymous visitors and signed-in Supabase users can read and write nothing through the API. Only the server, using the secret key, can. That key never reaches the browser.
+
+To set up: copy `supabase/migrations/001_runs.sql` into the Supabase SQL editor and run it (the app never applies it). Then set `ENABLE_RUN_HISTORY=1` plus the Supabase connection variables on the server: `SUPABASE_URL` and `SUPABASE_SECRET_KEY`, the names the Vercel-Supabase integration syncs (the legacy `SUPABASE_SERVICE_ROLE_KEY` name also works; the legacy key types are deprecated in early 2027). If the integration is connected, those variables already exist.
+
+Share links use random UUIDs and are unguessable, but anyone who has one can view that saved report. Share them deliberately. With the flag unset, nothing is saved, responses carry no `runId`, and share links return 404.
+
 ## Vercel deployment configuration
 
 On Vercel, the AI SDK authenticates to AI Gateway with the project's OIDC token automatically. Leave `AI_GATEWAY_API_KEY` unset in Vercel project settings.
 
 Anyone who can reach an unprotected endpoint can repeatedly trigger paid runs. The bounds below limit one request, not total spending. Before exposing the demo publicly, arrange deployment protection or rate limits, plus a Gateway spending control. Use synthetic tickets only; do not send real customer data.
 
-Leave `ENABLE_SEMANTIC_JUDGE` unset on reachable deployments unless access and request/spend controls are in place. It is a server switch, not authentication: once enabled, anyone who can reach the route can opt in directly, regardless of the UI checkbox. Rule-only requests also incur model costs.
+Leave `ENABLE_SEMANTIC_JUDGE` unset on reachable deployments unless access and request/spend controls are in place. It is a server switch, not authentication: once enabled, anyone who can reach the route can opt in directly, regardless of the UI checkbox. Rule-only requests also incur model costs. Treat `ENABLE_RUN_HISTORY` the same way. It is a server switch, not authentication; enabled publicly, it persists every visitor's report to your database and gives each a public link.
 
 ## Suite format
 
